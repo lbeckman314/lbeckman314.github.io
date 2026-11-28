@@ -57,6 +57,11 @@ needs its executable bit, so the maintainer path stays tested without a real
 repo. It needs Playwright
 (`npm i --no-save playwright && npx playwright install chromium`).
 
+## Which repos to add
+
+`top-100-repos.md` sorts GitHub's 100 most-starred repositories by how well
+they would work here, with draft recipes for the promising ones.
+
 ## Update cadence
 
 | When | What | How |
