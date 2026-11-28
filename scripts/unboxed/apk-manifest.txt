@@ -48,6 +48,7 @@ community/yazi-zsh-completion-26.5.6-r0.apk
 main/apk-tools-zsh-completion-3.0.9-r0.apk
 main/brotli-libs-1.2.1-r0.apk
 main/c-ares-1.34.9-r0.apk
+main/gcompat-1.1.0-r4.apk
 main/gdbm-1.26-r0.apk
 main/git-2.54.1-r0.apk
 main/git-init-template-2.54.1-r0.apk
@@ -71,6 +72,7 @@ main/libpanelw-6.6_p20260516-r0.apk
 main/libpsl-0.21.5-r3.apk
 main/libssh2-1.11.1-r4.apk
 main/libstdc++-15.2.0-r5.apk
+main/libucontext-1.5.1-r0.apk
 main/libunistring-1.4.2-r0.apk
 main/libuv-1.52.1-r0.apk
 main/lsof-4.99.6-r0.apk
@@ -79,6 +81,7 @@ main/lua5.1-libs-5.1.5-r13.apk
 main/lua5.5-libs-5.5.0-r1.apk
 main/luajit-2.1_p20251030-r0.apk
 main/mpdecimal-4.0.1-r0.apk
+main/musl-obstack-1.2.3-r2.apk
 main/ncurses-terminfo-base-6.6_p20260516-r0.apk
 main/nghttp2-libs-1.70.0-r0.apk
 main/oniguruma-6.9.10-r0.apk
@@ -95,3 +98,7 @@ main/tmux-zsh-completion-5.9-r7.apk
 main/xz-libs-5.8.4-r0.apk
 main/zsh-5.9-r7.apk
 main/zstd-libs-1.6.0-r1.apk
+bin/duf e3f8882f010a23de44786b1dd904ff21695520dd5d47f1059000a14e33adc5c5
+bin/glow 6399cbf0277be0d5125a0c18d2830e419557c3090fed4f6fa3c8253413c2e9f4
+bin/tldr 247746dd2d18f0135da79b849bb6b49e45262e2fe4318adfc3082dc6ce3ee968
+bin/tldr-pages.en.zip 9c17d85ab07f67ddc502010b08cfd297f462e980e314097fa956c266b9a5042e

@@ -3,8 +3,9 @@
 # kept in git:
 #
 #   public/unboxed/play/alpine.erofs   the Alpine image, from unkernel's release
-#   public/unboxed/play/apk/           the package mirror, from this repo's
-#                                      tested snapshot (or built fresh)
+#   public/unboxed/play/apk/           the package mirror (Alpine packages,
+#                                      plus prebuilt binaries in bin/), from
+#                                      this repo's tested snapshot (or built fresh)
 #
 # usage: scripts/unboxed/fetch.sh [--image-only]
 # The deploy workflow runs this before building the site; run it once locally
@@ -47,6 +48,7 @@ if [ -n "$APK_SNAPSHOT" ]; then
   rm -f "$tarball"
   echo "package mirror: snapshot $APK_SNAPSHOT"
 else
-  echo "package mirror: no snapshot pinned, building from Alpine" >&2
+  echo "package mirror: no snapshot pinned, building from Alpine and binaries.lock" >&2
   "$here/build-apk.sh"
+  "$here/build-bin.sh"
 fi

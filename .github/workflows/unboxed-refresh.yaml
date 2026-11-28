@@ -42,6 +42,9 @@ jobs:
       - name: Build the package mirror from Alpine
         run: scripts/unboxed/build-apk.sh
 
+      - name: Add the prebuilt binaries
+        run: scripts/unboxed/build-bin.sh
+
       - name: Did the packages change?
         id: diff
         run: |

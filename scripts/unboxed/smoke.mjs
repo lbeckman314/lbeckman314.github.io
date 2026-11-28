@@ -45,11 +45,12 @@ const base = `http://127.0.0.1:${server.address().port}/unboxed/play/`;
 
 // Besides the shelf: a repo with a .unkernel.sh, served by intercepting the
 // GitHub API and jsDelivr, since no real repo should have to exist for this.
-// Its script installs jq from the hosted mirror and runs a file that needs
-// its executable bit.
+// Its script installs jq from the hosted mirror, a prebuilt binary with
+// unboxed-get (after checking it refuses an unknown name), and runs a file
+// that needs its executable bit.
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const FAKE = {
-  ".unkernel.sh": `#!/bin/sh\nsudo apk add -q jq\nprintf '{"greeting":"hello from .unkernel.sh"}' | jq -r .greeting\n./bin/hello\n`,
+  ".unkernel.sh": `#!/bin/sh\nsudo apk add -q jq\nprintf '{"greeting":"hello from .unkernel.sh"}' | jq -r .greeting\nunboxed-get nope 2>&1 | grep -q "not in the mirror" && sudo unboxed-get duf >/dev/null && duf --version && ./bin/hello\n`,
   "bin/hello": `#!/bin/sh\necho "bin/hello ran"\n`,
   "README.md": "# hello\n",
 };

@@ -3,6 +3,7 @@
 // needs a network. Stars as of 2026-11-28.
 //
 //   repo:  the project, shown on its card
+//   bins:  prebuilt binaries to install with unboxed-get (scripts/unboxed/binaries.lock)
 //   pkgs:  Alpine packages to install (hosted in apk/: list them in
 //          scripts/unboxed/packages.txt and run build-apk.sh)
 //   files: GitHub files to copy to ~/<name> first ({ repo, ref, paths? }: ref is a
@@ -108,6 +109,14 @@ export const CATALOG = [
     check: "Summary",
   },
   {
+    id: "glow", title: "Glow", repo: "charmbracelet/glow", stars: 28238,
+    blurb: "Render markdown on the CLI, with pizzazz.",
+    bins: ["glow"], files: { repo: "charmbracelet/glow", ref: "8b0600fa445535b9c53194c0d4f7fe3cf700ef3e", paths: ["README.md"] },
+    run: "glow -s dark -w 90 README.md",
+    tip: "A prebuilt release binary, not an Alpine package. Try: glow -p README.md (a pager)",
+    check: "Charm loves open source",
+  },
+  {
     id: "fastfetch", title: "fastfetch", repo: "fastfetch-cli/fastfetch", stars: 25494,
     blurb: "A neofetch-like tool for fetching system information.",
     pkgs: ["fastfetch"], run: "fastfetch",
@@ -137,6 +146,13 @@ export const CATALOG = [
     check: "drwxr-xr-x",
   },
   {
+    id: "duf", title: "duf", repo: "muesli/duf", stars: 15412,
+    blurb: "Disk usage/free utility, a better df alternative.",
+    bins: ["duf"], run: "duf",
+    tip: "A prebuilt release binary, not an Alpine package. Try: duf --only local",
+    check: "AVAIL",
+  },
+  {
     id: "bottom", title: "bottom", repo: "ClementTsang/bottom", stars: 14321,
     blurb: "A graphical process and system monitor.",
     pkgs: ["bottom"], run: "btm",
@@ -163,6 +179,15 @@ export const CATALOG = [
     pkgs: ["sd"], run: "echo 'Hello, world! Goodbye, world!' | sd 'world' 'unkernel'",
     tip: "Try: echo 'snake_case_name' | sd '_(\\w)' '-$1'",
     check: "Hello, unkernel!",
+  },
+  {
+    id: "tealdeer", title: "tealdeer", repo: "tealdeer-rs/tealdeer", stars: 6699,
+    blurb: "A very fast implementation of tldr: simplified, example-based man pages.",
+    bins: ["tldr"],
+    setup: `mkdir -p ~/.config/tealdeer && printf '[updates]\\narchive_source = "http://pkgs.local/bin/"\\n' > ~/.config/tealdeer/config.toml && tldr --update >/dev/null`,
+    run: "tldr tar",
+    tip: "A prebuilt release binary; its pages come from the page's mirror too. Try: tldr curl",
+    check: "--wildcards",
   },
   {
     id: "cmatrix", title: "cmatrix", repo: "abishekvashok/cmatrix", stars: 5323,

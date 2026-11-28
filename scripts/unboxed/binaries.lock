@@ -1,0 +1,13 @@
+# Prebuilt binaries for tools Alpine doesn't package, served to the guest at
+# http://pkgs.local/bin/<name> and installed there with `sudo unboxed-get <name>`.
+# build-bin.sh downloads each URL, checks it against the SHA-256 the project
+# itself publishes, and extracts MEMBER from the archive ("-": the download is
+# the file itself). Every binary must be a linux-arm64 build that is statically
+# linked or built for musl; glibc-only builds also need `apk add gcompat`.
+#
+# NAME                URL                                                                                        SHA256                                                            MEMBER
+glow                  https://github.com/charmbracelet/glow/releases/download/v3.0.0/glow_3.0.0_Linux_arm64.tar.gz 810c39f4691feb75e675a5f5f54b9fa091354e7599d9cf9c9fc9b97e47a99759  glow_3.0.0_Linux_arm64/glow
+duf                   https://github.com/muesli/duf/releases/download/v0.9.1/duf_0.9.1_linux_arm64.tar.gz         22ea0ad29f6610bf443aa351e600de97e47a9b380ef58316606a84bb8f595216  duf
+tldr                  https://github.com/tealdeer-rs/tealdeer/releases/download/v1.9.1/tealdeer-linux-aarch64-musl 247746dd2d18f0135da79b849bb6b49e45262e2fe4318adfc3082dc6ce3ee968  -
+# Data: tldr's pages, so tealdeer works offline (install with: unboxed-get -o DEST tldr-pages.en.zip)
+tldr-pages.en.zip     https://github.com/tldr-pages/tldr/releases/download/v2.3/tldr-pages.en.zip                  9c17d85ab07f67ddc502010b08cfd297f462e980e314097fa956c266b9a5042e  -

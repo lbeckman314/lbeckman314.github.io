@@ -201,6 +201,30 @@ const ALPINE = "v3.24";
 
 const LIMITS = { files: 3000, bytes: 64 << 20, file: 16 << 20 };
 
+// Installed in the guest as /usr/local/bin/unboxed-get: prebuilt binaries
+// (tools Alpine doesn't package) from the page's mirror, each checked against
+// the mirror's SHA256SUMS. `sudo unboxed-get glow`, or `unboxed-get -o FILE NAME`
+// to save a data file somewhere instead. scripts/unboxed/binaries.lock lists them.
+const UNBOXED_GET = `#!/bin/sh
+set -e
+base=http://${"pkgs.local"}/bin
+dest=
+if [ "$1" = -o ]; then dest=$2; shift 2; fi
+[ $# -gt 0 ] || { echo "usage: unboxed-get [-o FILE] NAME..." >&2; exit 2; }
+sums=$(mktemp)
+wget -q -O "$sums" "$base/SHA256SUMS"
+for name; do
+  sum=$(awk -v n="$name" '$2 == n { print $1 }' "$sums")
+  [ -n "$sum" ] || { echo "unboxed-get: $name is not in the mirror" >&2; exit 1; }
+  tmp=$(mktemp)
+  wget -q -O "$tmp" "$base/$name"
+  echo "$sum  $tmp" | sha256sum -c -s - || { echo "unboxed-get: checksum mismatch for $name" >&2; exit 1; }
+  if [ -n "$dest" ]; then mv "$tmp" "$dest"; else chmod 755 "$tmp"; mv "$tmp" "/usr/local/bin/$name"; fi
+  echo "installed $name"
+done
+rm -f "$sums"
+`;
+
 const $ = (id) => document.getElementById(id);
 const EMBED = new URLSearchParams(location.search).get("embed") === "1";
 if (EMBED) {
@@ -354,7 +378,7 @@ async function stopCurrent() {
   current = null;
 }
 
-// spec: { label, repo?: {owner,name,ref}, paths?, pkgs?, setup?, run?, tip? }
+// spec: { label, repo?: {owner,name,ref}, paths?, pkgs?, bins?, setup?, run?, tip? }
 async function launch(spec) {
   if (busy) return;
   busy = true;
@@ -395,7 +419,11 @@ async function launch(spec) {
     const repos = [`http://${PKG_HOST}/${ALPINE}/main`, `http://${PKG_HOST}/${ALPINE}/community`];
     if (wisp) repos.push(`https://dl-cdn.alpinelinux.org/alpine/${ALPINE}/main`, `https://dl-cdn.alpinelinux.org/alpine/${ALPINE}/community`);
     const dir = spec.repo ? `/home/user/${spec.repo.name}` : "/home/user";
-    const prep = [`printf '%s\\n' ${repos.map(shq).join(" ")} > /etc/apk/repositories`];
+    const prep = [
+      `printf '%s\\n' ${repos.map(shq).join(" ")} > /etc/apk/repositories`,
+      `printf '%s' ${shq(UNBOXED_GET)} > /usr/local/bin/unboxed-get`,
+      "chmod 755 /usr/local/bin/unboxed-get",
+    ];
     if (files) {
       prep.push(
         `rm -rf ${shq(dir)}`, `cp -r /mnt/repo ${shq(dir)}`, `cd ${shq(dir)}`,
@@ -411,6 +439,7 @@ async function launch(spec) {
     if (files) lines.push(say(`${spec.label} @ ${files.sha.slice(0, 12)}: ${files.count} files in ${dir}${files.skipped ? ` (${files.skipped} large files skipped)` : ""}`));
     else lines.push(say(spec.label));
     if (spec.pkgs?.length) lines.push(`${say(`$ sudo apk add ${spec.pkgs.join(" ")}`, "2")}; sudo apk add -q ${spec.pkgs.map(shq).join(" ")}`);
+    if (spec.bins?.length) lines.push(`${say(`$ sudo unboxed-get ${spec.bins.join(" ")}`, "2")}; sudo unboxed-get ${spec.bins.map(shq).join(" ")} >/dev/null`);
     if (spec.setup) lines.push(`{ ${spec.setup}; }`);
     if (spec.tip) lines.push(say(spec.tip, "0;33"));
     if (spec.run) lines.push(`${say(`$ ${spec.run}`, "2")}; ${spec.run}`);
@@ -467,7 +496,7 @@ function openApp(app) {
   select(app.id);
   if (!EMBED) history.replaceState(null, "", `?app=${encodeURIComponent(app.id)}${wispParam()}`);
   const files = app.files ? { repo: { ...parseRepo(app.files.repo), ref: app.files.ref ?? "" }, paths: app.files.paths } : {};
-  launch({ label: app.title, pkgs: app.pkgs, setup: app.setup, run: app.run, tip: app.tip, ...files });
+  launch({ label: app.title, pkgs: app.pkgs, bins: app.bins, setup: app.setup, run: app.run, tip: app.tip, ...files });
 }
 
 function wispParam() {

@@ -2,3 +2,5 @@
 # Space- or line-separated; run build-apk.sh after changing this.
 neovim fzf ripgrep bat tmux helix fd yazi jq delta hyperfine fastfetch eza nnn bottom dust htop sd cmatrix
 python3 zsh lazygit gum
+# gcompat lets glibc-only binaries run (see binaries.lock)
+gcompat

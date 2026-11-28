@@ -34,7 +34,7 @@ function slab(parent, { w, d, t, kind, label, side, size = 9 }) {
   return g;
 }
 
-export function mountPipeline(root, { tools = 23 } = {}) {
+export function mountPipeline(root, { tools = 26 } = {}) {
   const svg = root.querySelector("svg.iso");
   const steps = [...root.querySelectorAll(".step")];
   const screen = root.querySelector(".mini pre");
