@@ -7,4 +7,4 @@ period: "Sep 2019 — Jul 2020"
 order: 4
 ---
 
-- Built features for [Reactome](https://reactome.org/)'s Java curation tool with direct input from curators; updated its integration with [REACH](https://github.com/clulab/reach), an NLP service that extracts pathway data from literature.
+- Added features to [Reactome](https://reactome.org/)'s Java curation tool with direct input from curators, including JSON import/export for [REACH](https://github.com/clulab/reach) (NLP pathway extraction); wrote release QA checks.

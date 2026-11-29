@@ -1,6 +1,6 @@
 ---
 title: "Career Break"
-org: "Ski & snowboard technician at Next Adventure; personal open-source projects"
+org: "Ski & snowboard technician at Next Adventure"
 location: "Portland, OR"
 period: "Aug 2020 — Apr 2022"
 order: 3
