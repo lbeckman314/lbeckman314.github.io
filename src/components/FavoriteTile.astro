@@ -1,0 +1,134 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { render } from "astro:content";
+import { Icon } from "astro-icon/components";
+
+type Props = {
+  entry: CollectionEntry<"favorites">;
+  category: string;
+  categoryLabel: string;
+  x: number;
+  y: number;
+};
+
+const { entry, category, categoryLabel, x, y } = Astro.props;
+const { title, author, src, img, imgSrc } = entry.data;
+const { Content } = await render(entry);
+const isPoem = category === "poems";
+
+// Plain text of the body, used for the poem preview.
+const plain = (entry.body ?? "")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ")
+  .replace(/&[a-z]+;|&#\d+;/gi, "")
+  .replace(/[*_`#>\\]/g, "")
+  .trim();
+const previewLines = plain
+  .split("\n")
+  .map((l) => l.trim())
+  .filter(Boolean)
+  .slice(0, 5);
+const dialogId = `fav-poem-${entry.id.replace(/[^a-z0-9]+/gi, "-")}`;
+---
+
+<article
+  class:list={[
+    "fav-tile",
+    isPoem && "fav-tile--poem",
+    !img && "fav-tile--text",
+  ]}
+  style={`left:${x}px;top:${y}px`}
+  tabindex="0"
+  data-category={category}
+  data-dialog={isPoem ? dialogId : undefined}
+  data-src={src}
+  aria-label={`${title}${author ? ` by ${author}` : ""} (${categoryLabel})`}
+>
+  {
+    img ? (
+      <img
+        class="fav-tile-img"
+        src={`/assets/favorites/${img}`}
+        alt=""
+        loading="lazy"
+        draggable="false"
+      />
+    ) : (
+      <div class="fav-tile-text">
+        <span class="fav-tile-kicker">{categoryLabel}</span>
+        <h3 class="fav-tile-title">{title}</h3>
+        {author && <p class="fav-tile-author">{author}</p>}
+        {isPoem && (
+          <p class="fav-tile-preview">
+            {previewLines.map((line) => (
+              <>
+                {line}
+                <br />
+              </>
+            ))}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  <div class="fav-tile-meta">
+    <span class="fav-tile-kicker">{categoryLabel}</span>
+    <h3 class="fav-tile-title">{title}</h3>
+    {author && <p class="fav-tile-author">{author}</p>}
+    {
+      !isPoem && (
+        <div class="fav-tile-blurb">
+          <Content />
+        </div>
+      )
+    }
+    <div class="fav-tile-links">
+      {isPoem && <span class="fav-tile-hint">click to read</span>}
+      {
+        src && (
+          <a class="fav-tile-link" href={src} target="_blank" rel="noopener">
+            open ↗
+          </a>
+        )
+      }
+      {
+        imgSrc && (
+          <a
+            class="fav-tile-link"
+            href={imgSrc}
+            target="_blank"
+            rel="noopener"
+            title="Image source"
+          >
+            image ⓘ
+          </a>
+        )
+      }
+    </div>
+  </div>
+</article>
+
+{
+  isPoem && (
+    <dialog class="fav-poem" id={dialogId} aria-label={title}>
+      <button
+        type="button"
+        class="fav-close"
+        aria-label="Close"
+        title="Close (Esc)"
+      >
+        <Icon name="tabler:x" />
+      </button>
+      <div class="fav-poem-scroll">
+        <h2 class="fav-poem-title">
+          {src ? <a href={src}>{title}</a> : title}
+        </h2>
+        {author && <p class="fav-poem-author">by {author}</p>}
+        <div class="article fav-poem-body">
+          <Content />
+        </div>
+      </div>
+    </dialog>
+  )
+}

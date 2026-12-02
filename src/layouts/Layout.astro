@@ -20,9 +20,18 @@ type Props = {
   route: string;
   article?: ArticleMeta;
   wide?: boolean;
+  /** Edge-to-edge main with no max-width or padding (e.g. canvas pages). */
+  full?: boolean;
 };
 
-const { title, description, route, article, wide = false } = Astro.props;
+const {
+  title,
+  description,
+  route,
+  article,
+  wide = false,
+  full = false,
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -37,10 +46,17 @@ const { title, description, route, article, wide = false } = Astro.props;
   </head>
   <body>
     <Header />
-    <main class:list={["wrap", (article || wide) && "wrap--wide"]}>
+    <main
+      class:list={[
+        "wrap",
+        (article || wide) && "wrap--wide",
+        full && "wrap--full",
+      ]}
+    >
       <slot />
     </main>
-    <Footer />
+    {/* Full-bleed pages fill the window exactly, so they skip the footer. */}
+    {!full && <Footer />}
     <PageFind />
     <CowLayer />
     <LifeBackground />

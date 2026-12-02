@@ -182,6 +182,12 @@ ul {
     max-width: var(--maxw-wide);
   }
 }
+/* Edge-to-edge pages (e.g. the Favorites canvas). Doubled class beats the
+   narrow-screen .wrap padding override below. */
+.wrap.wrap--full {
+  max-width: none;
+  padding: 0;
+}
 .page-head {
   padding-top: 60px;
   padding-bottom: 8px;

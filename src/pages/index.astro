@@ -13,6 +13,7 @@ import Books from "@components/Books.astro";
 
 const allPosts = (await getCollection("notes"))
   .filter(shouldListPage)
+  .filter((post) => !post.data.draft)
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 
 const totalPosts = allPosts.length;

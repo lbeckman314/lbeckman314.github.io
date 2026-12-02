@@ -1,7 +1,7 @@
 ---
-import { type CollectionEntry, getCollection, render } from "astro:content";
+import { type CollectionEntry, getCollection } from "astro:content";
 import Layout from "@layouts/Layout.astro";
-import FavoriteCard from "@components/FavoriteCard.astro";
+import FavoriteTile from "@components/FavoriteTile.astro";
 import { Icon } from "astro-icon/components";
 
 const favorites = await getCollection("favorites");
@@ -12,13 +12,13 @@ function categoryOf(entry: CollectionEntry<"favorites">) {
   return entry.id.split("/")[0];
 }
 
-// Poems read as prose, not cards - handled in their own section below.
 const CATEGORY_ORDER = [
   "artwork",
   "books",
   "movies",
   "music",
   "podcasts",
+  "poems",
 ];
 const CATEGORY_LABELS: Record<string, string> = {
   artwork: "Artwork",
@@ -26,26 +26,20 @@ const CATEGORY_LABELS: Record<string, string> = {
   movies: "Movies",
   music: "Music",
   podcasts: "Podcasts",
+  poems: "Poems",
 };
+const labelOf = (category: string) => CATEGORY_LABELS[category] ?? category;
 
 type Acc = Record<string, CollectionEntry<"favorites">[]>;
-
-const cardFavorites = favorites.filter((entry) => categoryOf(entry) !== "poems");
-const poems = favorites
-  .filter((entry) => categoryOf(entry) === "poems")
-  .sort((a, b) => a.data.title.localeCompare(b.data.title));
-
-const favoritesByCategory = cardFavorites.reduce((acc: Acc, entry) => {
-  const category = categoryOf(entry);
-  (acc[category] ??= []).push(entry);
+const byCategory = favorites.reduce((acc: Acc, entry) => {
+  (acc[categoryOf(entry)] ??= []).push(entry);
   return acc;
 }, {});
-
-for (const entries of Object.values(favoritesByCategory)) {
+for (const entries of Object.values(byCategory)) {
   entries.sort((a, b) => a.data.title.localeCompare(b.data.title));
 }
 
-const categories = Object.keys(favoritesByCategory).sort((a, b) => {
+const categories = Object.keys(byCategory).sort((a, b) => {
   const ai = CATEGORY_ORDER.indexOf(a);
   const bi = CATEGORY_ORDER.indexOf(b);
   if (ai === -1 && bi === -1) return a.localeCompare(b);
@@ -54,120 +48,1383 @@ const categories = Object.keys(favoritesByCategory).sort((a, b) => {
   return ai - bi;
 });
 
-const poemContents = await Promise.all(
-  poems.map(async (entry) => ({ entry, Content: (await render(entry)).Content })),
-);
+// Interleave categories round-robin so the canvas reads as a mixed pool
+// rather than blocks of one kind.
+const ordered: CollectionEntry<"favorites">[] = [];
+for (let i = 0; ordered.length < favorites.length; i++) {
+  for (const category of categories) {
+    const entry = byCategory[category][i];
+    if (entry) ordered.push(entry);
+  }
+}
+
+// Build-time layout: a landscape grid with alternate columns staggered by
+// half a row, so it feels like a scattered canvas rather than a table.
+const TILE_W = 240;
+const TILE_H = 300;
+const GAP = 36;
+const STEP_X = TILE_W + GAP;
+const STEP_Y = TILE_H + GAP;
+const cols = Math.max(1, Math.ceil(Math.sqrt(ordered.length * 1.6)));
+const rows = Math.ceil(ordered.length / cols);
+const stageW = cols * STEP_X - GAP;
+const stageH = rows * STEP_Y - GAP + STEP_Y / 2;
+
+const tiles = ordered.map((entry, i) => {
+  const col = i % cols;
+  const row = Math.floor(i / cols);
+  const category = categoryOf(entry);
+  return {
+    entry,
+    category,
+    label: labelOf(category),
+    x: col * STEP_X,
+    y: row * STEP_Y + (col % 2 ? STEP_Y / 2 : 0),
+  };
+});
 ---
 
-<Layout title="Favorites" description="My favorite things" route="favorites" wide>
-  <div class="page-head">
-    <h1 class="page-title">Favorites<Icon name="tabler:heart" /></h1>
+<Layout
+  title="Favorites"
+  description="My favorite things"
+  route="favorites"
+  full
+>
+  <div
+    class="fav-viewport"
+    id="favViewport"
+    tabindex="0"
+    aria-label="Favorites canvas. Drag or use arrow keys to pan, scroll or + and - to zoom, 0 to reset."
+  >
+    <div
+      class="fav-stage"
+      id="favStage"
+      style={`width:${stageW}px;height:${stageH}px`}
+    >
+      {
+        tiles.map(({ entry, category, label, x, y }) => (
+          <FavoriteTile
+            entry={entry}
+            category={category}
+            categoryLabel={label}
+            x={x}
+            y={y}
+          />
+        ))
+      }
+    </div>
+    <div class="fav-panel" id="favHead">
+      <h1 class="fav-sr-only">Favorites</h1>
+      <div class="fav-controls">
+        <div class="fav-chips" role="group" aria-label="Filter by category">
+          <button
+            class="pill active"
+            type="button"
+            data-cat="all"
+            aria-pressed="true">All</button
+          >
+          {
+            categories.map((category) => (
+              <button
+                class="pill"
+                type="button"
+                data-cat={category}
+                aria-pressed="false"
+              >
+                {labelOf(category)}
+                <span class="fav-chip-count">
+                  {byCategory[category].length}
+                </span>
+              </button>
+            ))
+          }
+        </div>
+      </div>
+      <div class="fav-actions">
+        <button
+          class="pill fav-action"
+          type="button"
+          data-action="reset"
+          id="favReset"
+          aria-label="Reset view"
+          title="Reset view (0)"
+        >
+          <span class="fav-when-away"
+            ><Icon name="tabler:focus-centered" /><span class="fav-action-label"
+              >reset view</span
+            ></span
+          ><span class="fav-when-home"
+            ><Icon name="tabler:arrows-maximize" /><span
+              class="fav-action-label">show all</span
+            ></span
+          >
+        </button>
+      </div>
+    </div>
+    <p class="fav-empty" id="favEmpty" hidden>nothing in this category</p>
+    <p class="fav-hint">
+      drag to pan · scroll or double-click to zoom · click a tile
+    </p>
   </div>
 
-  {
-    categories.map((category) => (
-      <>
-        <div class="year">{CATEGORY_LABELS[category] ?? category}</div>
-        <div class="favorites-grid">
-          {favoritesByCategory[category].map((entry) => (
-            <FavoriteCard entry={entry} />
-          ))}
-        </div>
-      </>
-    ))
-  }
-
-  {
-    poemContents.length > 0 && (
-      <>
-        <div class="year">Poems</div>
-        <div class="poems-list">
-          {poemContents.map(({ entry, Content }) => (
-            <div class="poem-entry">
-              <h3 class="poem-title">
-              <span class="min">※</span>
-                {entry.data.src ? (
-                  <a href={entry.data.src}>{entry.data.title}</a>
-                ) : (
-                  entry.data.title
-                )}
-              {entry.data.author && (
-                <p class="poem-author">by {entry.data.author}</p>
-              )}
-              </h3>
-              <div class="article poem-body">
-                <Content />
-              </div>
-            </div>
-          ))}
-        </div>
-      </>
-    )
-  }
-
-  <h1 class="sub center">※</h1>
+  <dialog class="fav-focus" id="favFocus">
+    <button
+      type="button"
+      class="fav-close"
+      aria-label="Close"
+      title="Close (Esc)"
+    >
+      <Icon name="tabler:x" />
+    </button>
+    <div id="favFocusBody"></div>
+  </dialog>
 </Layout>
 
+<noscript>
+  <style>
+    .fav-viewport {
+      height: auto;
+      overflow: visible;
+      cursor: auto;
+    }
+    .fav-stage {
+      position: static;
+      visibility: visible;
+      transform: none !important;
+      width: auto !important;
+      height: auto !important;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+      padding: 16px;
+    }
+    .fav-tile {
+      position: relative;
+      left: auto !important;
+      top: auto !important;
+    }
+    .fav-hint,
+    .fav-panel {
+      display: none;
+    }
+  </style>
+</noscript>
+
+<script>
+  // Zoom limits. Zooming out stops at ZOOM_OUT_LIMIT × the zoom that fits
+  // the whole board in the window (so 0.8 = the board at 80% of "fits",
+  // on any screen size); zooming in stops at MAX_Z (1 = tiles at full size).
+  const ZOOM_OUT_LIMIT = 0.8;
+  const MAX_Z = 1.6;
+  // Starting zoom. null = fit all tiles to the window (capped at FIT_MAX_Z);
+  // a number (e.g. 0.6) = start at that zoom, centered on the tiles.
+  // "Reset view" always fits.
+  const INITIAL_ZOOM: number | null = 0.8;
+  // Same, for phone-sized screens (≤ 640px wide); null = fit everything.
+  const INITIAL_ZOOM_MOBILE: number | null = 0.6;
+  const isPhone = matchMedia("(max-width: 640px)");
+  // Furthest "fit to window" will zoom in, e.g. for a small category.
+  const FIT_MAX_Z = 1.2;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  let abort: AbortController | null = null;
+
+  function init() {
+    abort?.abort();
+    const viewportEl = document.getElementById("favViewport");
+    const stageEl = document.getElementById("favStage");
+    const emptyEl = document.getElementById("favEmpty");
+    if (!viewportEl || !stageEl || !emptyEl) return;
+    // Re-bind as non-null so nested functions keep the narrowed types.
+    const viewport: HTMLElement = viewportEl;
+    const stage: HTMLElement = stageEl;
+    const empty: HTMLElement = emptyEl;
+    abort = new AbortController();
+    const { signal } = abort;
+    const on = <K extends keyof HTMLElementEventMap>(
+      el: HTMLElement | Document,
+      type: K,
+      fn: (e: HTMLElementEventMap[K]) => void,
+      opts: AddEventListenerOptions = {},
+    ) => el.addEventListener(type, fn as EventListener, { ...opts, signal });
+
+    const tiles = [...stage.querySelectorAll<HTMLElement>(".fav-tile")];
+    // Poem dialogs are rendered next to their tiles, i.e. inside the canvas.
+    // Move them out so the canvas's drag (pointer capture), wheel-zoom and
+    // arrow-key handlers don't swallow clicks, scrolling and keys meant for
+    // an open poem (e.g. clicking outside it to close).
+    viewport.after(...stage.querySelectorAll("dialog.fav-poem"));
+    const chips = [
+      ...document.querySelectorAll<HTMLButtonElement>(".fav-chips [data-cat]"),
+    ];
+
+    // ---------- camera ----------
+    let z = 1;
+    const cam = { x: 0, y: 0 };
+    const head = document.getElementById("favHead");
+    // Usable area: everything below the overlaid controls bar.
+    const size = () => {
+      const top = head?.offsetHeight ?? 0;
+      return {
+        W: viewport.clientWidth,
+        H: viewport.clientHeight - top,
+        top,
+      };
+    };
+    // Zoom at which the whole board fits the visible area.
+    const fitAllZ = () => {
+      const { W, H } = size();
+      return Math.min(
+        (W - 80) / stage.offsetWidth,
+        (H - 80) / stage.offsetHeight,
+      );
+    };
+    const clampZ = (v: number) => {
+      const min = Math.min(MAX_Z, Math.max(0.05, fitAllZ() * ZOOM_OUT_LIMIT));
+      return Math.max(min, Math.min(MAX_Z, v));
+    };
+    let vel = { x: 0, y: 0 };
+
+    // Updates the reset button for the current view (set up further down).
+    let syncReset = () => {};
+
+    // ---------- boundaries ----------
+    // Keep the board on screen: when it's smaller than the visible area it
+    // can move around inside it; when larger, its edges can't be dragged
+    // more than EDGE px inside the viewport. Returns which axes were clamped.
+    const EDGE = 40;
+    const clampAxis = (pos: number, len: number, lo: number, hi: number) => {
+      const room = hi - lo - 2 * EDGE;
+      const min = len <= room ? lo + EDGE : hi - EDGE - len;
+      const max = len <= room ? hi - EDGE - len : lo + EDGE;
+      return Math.min(max, Math.max(min, pos));
+    };
+    const clampCam = () => {
+      const { W, H, top } = size();
+      const nx = clampAxis(cam.x, stage.offsetWidth * z, 0, W);
+      const ny = clampAxis(cam.y, stage.offsetHeight * z, top, top + H);
+      const hit = { x: nx !== cam.x, y: ny !== cam.y };
+      cam.x = nx;
+      cam.y = ny;
+      return hit;
+    };
+
+    const apply = () => {
+      const hit = clampCam();
+      // Stop momentum against a boundary instead of pushing into it.
+      if (hit.x) vel.x = 0;
+      if (hit.y) vel.y = 0;
+      stage.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${z})`;
+      syncReset();
+      viewport.style.setProperty("--z", String(z));
+    };
+    const local = (e: { clientX: number; clientY: number }) => {
+      const r = viewport.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const zoomAt = (nz: number, px: number, py: number) => {
+      nz = clampZ(nz);
+      const wx = (px - cam.x) / z;
+      const wy = (py - cam.y) / z;
+      z = nz;
+      cam.x = px - wx * z;
+      cam.y = py - wy * z;
+      apply();
+    };
+
+    let animRaf = 0;
+    let coastRaf = 0;
+    const stopMotion = () => {
+      cancelAnimationFrame(animRaf);
+      cancelAnimationFrame(coastRaf);
+    };
+    function animateTo(tz: number, tx: number, ty: number, done?: () => void) {
+      stopMotion();
+      if (reduceMotion.matches) {
+        z = tz;
+        cam.x = tx;
+        cam.y = ty;
+        apply();
+        done?.();
+        return;
+      }
+      const z0 = z,
+        x0 = cam.x,
+        y0 = cam.y,
+        t0 = performance.now(),
+        dur = 600;
+      const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+      const step = (now: number) => {
+        const t = Math.min(1, (now - t0) / dur);
+        const k = ease(t);
+        z = z0 + (tz - z0) * k;
+        cam.x = x0 + (tx - x0) * k;
+        cam.y = y0 + (ty - y0) * k;
+        apply();
+        if (t < 1) animRaf = requestAnimationFrame(step);
+        else done?.();
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    const rectOf = (t: HTMLElement) => ({
+      x: t.offsetLeft,
+      y: t.offsetTop,
+      w: t.offsetWidth,
+      h: t.offsetHeight,
+    });
+
+    // Camera that frames `list` (at `zoom`, or fitted), within the bounds.
+    function fitTarget(list: HTMLElement[], zoom?: number) {
+      const { W, H, top } = size();
+      let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity;
+      for (const t of list) {
+        const r = rectOf(t);
+        x0 = Math.min(x0, r.x);
+        y0 = Math.min(y0, r.y);
+        x1 = Math.max(x1, r.x + r.w);
+        y1 = Math.max(y1, r.y + r.h);
+      }
+      const pad = 40;
+      const tz = clampZ(
+        zoom ??
+          Math.min(
+            (W - pad * 2) / (x1 - x0),
+            (H - pad * 2) / (y1 - y0),
+            FIT_MAX_Z,
+          ),
+      );
+      const tx = clampAxis(
+        W / 2 - ((x0 + x1) / 2) * tz,
+        stage.offsetWidth * tz,
+        0,
+        W,
+      );
+      const ty = clampAxis(
+        top + H / 2 - ((y0 + y1) / 2) * tz,
+        stage.offsetHeight * tz,
+        top,
+        top + H,
+      );
+      return { tz, tx, ty };
+    }
+    function fitTo(list: HTMLElement[], animate = true, zoom?: number) {
+      if (!list.length) return;
+      const { tz, tx, ty } = fitTarget(list, zoom);
+      if (animate) animateTo(tz, tx, ty);
+      else {
+        z = tz;
+        cam.x = tx;
+        cam.y = ty;
+        apply();
+      }
+    }
+
+    // Centre a tile without changing the zoom level (used for keyboard focus).
+    function panTo(tile: HTMLElement) {
+      const { W, H, top } = size();
+      const r = rectOf(tile);
+      animateTo(
+        z,
+        W / 2 - (r.x + r.w / 2) * z,
+        top + H / 2 - (r.y + r.h / 2) * z,
+      );
+    }
+
+    // ---------- selection ----------
+    const visible = () => tiles.filter((t) => !t.classList.contains("dimmed"));
+    // Selecting a tile leaves the camera alone: the canvas blurs behind a
+    // modal showing the card enlarged (or the full poem for poem tiles).
+    const focusDialog = document.getElementById(
+      "favFocus",
+    ) as HTMLDialogElement | null;
+    const focusBody = document.getElementById("favFocusBody");
+    function select(tile: HTMLElement) {
+      for (const t of tiles) t.classList.toggle("focused", t === tile);
+      const dialogId = tile.dataset.dialog;
+      if (dialogId) {
+        const dialog = document.getElementById(
+          dialogId,
+        ) as HTMLDialogElement | null;
+        if (dialog && !dialog.open) dialog.showModal();
+        return;
+      }
+      if (!focusDialog || !focusBody || focusDialog.open) return;
+      const card = tile.cloneNode(true) as HTMLElement;
+      card.classList.remove("focused", "dimmed");
+      card.classList.add("fav-tile--overlay");
+      card.removeAttribute("style");
+      card.removeAttribute("aria-label");
+      // Like the canvas tiles: hover reveals the caption, and the whole
+      // card opens the favorite's link (in a new tab).
+      if (card.dataset.src) {
+        card.tabIndex = 0;
+        card.setAttribute("role", "link");
+        card.setAttribute(
+          "aria-label",
+          `Open ${tile.getAttribute("aria-label") ?? "link"}`,
+        );
+      } else {
+        card.removeAttribute("tabindex");
+      }
+      focusBody.replaceChildren(card);
+      focusDialog.setAttribute(
+        "aria-label",
+        tile.getAttribute("aria-label") ?? "",
+      );
+      focusDialog.showModal();
+    }
+    const openCardLink = (e: Event) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>(
+        ".fav-tile--overlay",
+      );
+      // Links inside the caption (open ↗, image ⓘ) handle themselves.
+      if (!card?.dataset.src || (e.target as HTMLElement).closest("a")) return;
+      window.open(card.dataset.src, "_blank", "noopener");
+    };
+    if (focusBody) {
+      on(focusBody, "click", openCardLink);
+      on(focusBody, "keydown", (e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLElement) {
+          if (e.target.matches(".fav-tile--overlay")) openCardLink(e);
+        }
+      });
+    }
+    const clearSelection = () =>
+      tiles.forEach((t) => t.classList.remove("focused"));
+
+    // ---------- pan (pointer) + pinch ----------
+    const pointers = new Map<number, { x: number; y: number }>();
+    let moved = false;
+    let downPt = { x: 0, y: 0 };
+    let downTile: HTMLElement | null = null;
+    let pinchDist = 0;
+    let pointerFocus = false;
+
+    on(viewport, "pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest("a, button, input, .fav-panel"))
+        return;
+      stopMotion();
+      const p = local(e);
+      pointers.set(e.pointerId, p);
+      viewport.setPointerCapture(e.pointerId);
+      if (pointers.size === 1) {
+        moved = false;
+        downPt = p;
+        vel = { x: 0, y: 0 };
+        downTile = (e.target as HTMLElement).closest(".fav-tile");
+        pointerFocus = !!downTile;
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        moved = true;
+      }
+    });
+
+    on(viewport, "pointermove", (e) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const p = local(e);
+      pointers.set(e.pointerId, p);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDist > 0)
+          zoomAt(z * (d / pinchDist), (a.x + b.x) / 2, (a.y + b.y) / 2);
+        pinchDist = d;
+        return;
+      }
+      const dx = p.x - prev.x;
+      const dy = p.y - prev.y;
+      if (Math.abs(p.x - downPt.x) + Math.abs(p.y - downPt.y) > 4) {
+        moved = true;
+        viewport.classList.add("dragging");
+      }
+      cam.x += dx;
+      cam.y += dy;
+      vel = { x: dx, y: dy };
+      apply();
+    });
+
+    const endPointer = (e: PointerEvent) => {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size > 0) {
+        pinchDist = 0;
+        return;
+      }
+      viewport.classList.remove("dragging");
+      if (!moved && e.type === "pointerup") {
+        if (downTile && !downTile.classList.contains("dimmed"))
+          select(downTile);
+        else {
+          // Clicking empty canvas (or a faded, filtered-out tile) clears
+          // the selection and any active filter.
+          clearSelection();
+          clearFilters();
+        }
+      } else if (moved) {
+        coast();
+      }
+      downTile = null;
+      pointerFocus = false;
+    };
+    on(viewport, "pointerup", endPointer);
+    on(viewport, "pointercancel", endPointer);
+
+    function coast() {
+      if (reduceMotion.matches) return;
+      const step = () => {
+        vel.x *= 0.92;
+        vel.y *= 0.92;
+        if (Math.abs(vel.x) < 0.4 && Math.abs(vel.y) < 0.4) return;
+        cam.x += vel.x;
+        cam.y += vel.y;
+        apply();
+        coastRaf = requestAnimationFrame(step);
+      };
+      coastRaf = requestAnimationFrame(step);
+    }
+
+    // ---------- double-click to zoom (shift = out) ----------
+    on(viewport, "dblclick", (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest(".fav-tile:not(.dimmed), a, button, input, .fav-panel"))
+        return;
+      const p = local(e);
+      const tz = clampZ(z * (e.shiftKey ? 0.5 : 2));
+      animateTo(
+        tz,
+        p.x - ((p.x - cam.x) / z) * tz,
+        p.y - ((p.y - cam.y) / z) * tz,
+      );
+    });
+
+    // ---------- zoom (wheel / trackpad pinch) ----------
+    on(
+      viewport,
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        // Over the controls row, the wheel scrolls it sideways if it
+        // overflows (and does nothing otherwise) instead of zooming.
+        const row = (e.target as HTMLElement).closest<HTMLElement>(
+          ".fav-controls",
+        );
+        if (row) {
+          row.scrollLeft +=
+            Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          return;
+        }
+        stopMotion();
+        const p = local(e);
+        // Scrolling always zooms (toward the cursor); panning is drag-only.
+        const k = e.ctrlKey ? 0.01 : 0.0016;
+        zoomAt(z * Math.exp(-e.deltaY * k), p.x, p.y);
+      },
+      { passive: false },
+    );
+
+    const zoomCenter = (factor: number) => {
+      const { W, H, top } = size();
+      const { x, y } = { x: W / 2, y: top + H / 2 };
+      const tz = clampZ(z * factor);
+      const wx = (x - cam.x) / z;
+      const wy = (y - cam.y) / z;
+      animateTo(tz, x - wx * tz, y - wy * tz);
+    };
+    // ---------- home view ----------
+    // Where the page opens: centred on all tiles at the starting zoom
+    // (INITIAL_ZOOM / INITIAL_ZOOM_MOBILE, or fit-everything when null).
+    // "Reset view" and clearing a filter both glide back here.
+    const homeZoom = () =>
+      (isPhone.matches ? INITIAL_ZOOM_MOBILE : INITIAL_ZOOM) ?? undefined;
+    const goHome = (animate = true) => fitTo(tiles, animate, homeZoom());
+    const isAtHome = () => {
+      const h = fitTarget(tiles, homeZoom());
+      return (
+        Math.abs(z - h.tz) < 0.005 &&
+        Math.abs(cam.x - h.tx) < 2 &&
+        Math.abs(cam.y - h.ty) < 2
+      );
+    };
+    // Away from home: go home. Already home: zoom out to show every card
+    // (pressing again goes home, so the button toggles between the two).
+    const resetView = () => {
+      clearSelection();
+      if (isAtHome()) fitTo(tiles);
+      else goHome();
+    };
+    // Keep the button's icon, label and tooltip in step with what it'll do.
+    const resetBtn = document.getElementById("favReset");
+    let atHomeShown: boolean | null = null;
+    syncReset = () => {
+      if (!resetBtn) return;
+      const home = isAtHome();
+      if (home === atHomeShown) return;
+      // No fade for the first state set during page load.
+      if (atHomeShown === null) {
+        resetBtn.classList.add("no-fade");
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resetBtn.classList.remove("no-fade")),
+        );
+      }
+      atHomeShown = home;
+      resetBtn.classList.toggle("is-home", home);
+      const label = home ? "Show all" : "Reset view";
+      resetBtn.setAttribute("aria-label", label);
+      resetBtn.title = `${label} (0)`;
+    };
+
+    for (const btn of viewport.querySelectorAll<HTMLButtonElement>(
+      "[data-action]",
+    )) {
+      on(btn, "click", resetView);
+    }
+
+    // Fill the window below the site header.
+    const sizeToWindow = () => {
+      const top = viewport.getBoundingClientRect().top + window.scrollY;
+      viewport.style.height = `${Math.max(360, window.innerHeight - top)}px`;
+    };
+    sizeToWindow();
+    on(window as unknown as HTMLElement, "resize", sizeToWindow);
+
+    // ---------- keyboard ----------
+    on(viewport, "keydown", (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      // Let links and buttons inside the canvas handle Enter/Space natively.
+      if (
+        (e.target as HTMLElement).closest("a, button") &&
+        (e.key === "Enter" || e.key === " ")
+      )
+        return;
+      const PAN = 80;
+      const tile = (e.target as HTMLElement).closest<HTMLElement>(".fav-tile");
+      switch (e.key) {
+        case "ArrowLeft":
+          cam.x += PAN;
+          break;
+        case "ArrowRight":
+          cam.x -= PAN;
+          break;
+        case "ArrowUp":
+          cam.y += PAN;
+          break;
+        case "ArrowDown":
+          cam.y -= PAN;
+          break;
+        case "+":
+        case "=":
+          zoomCenter(1.25);
+          return e.preventDefault();
+        case "-":
+        case "_":
+          zoomCenter(1 / 1.25);
+          return e.preventDefault();
+        case "0":
+          resetView();
+          return e.preventDefault();
+        case "Enter":
+        case " ":
+          if (tile) {
+            select(tile);
+            e.preventDefault();
+          }
+          return;
+        default:
+          return;
+      }
+      e.preventDefault();
+      stopMotion();
+      apply();
+    });
+
+    // Set while a card closes: the browser hands focus back to the tile that
+    // opened it, and that shouldn't move the camera.
+    let restoringFocus = false;
+    for (const tile of tiles) {
+      on(tile, "focusin", () => {
+        // Clicks are handled on pointerup; only keyboard focus pans here.
+        if (pointerFocus) {
+          pointerFocus = false;
+          return;
+        }
+        if (restoringFocus) return;
+        for (const t of tiles) t.classList.toggle("focused", t === tile);
+        panTo(tile);
+      });
+    }
+
+    // Focusing something inside an overflow:hidden box scrolls it natively;
+    // the camera owns positioning, so undo that.
+    on(viewport, "scroll", () => {
+      viewport.scrollLeft = 0;
+      viewport.scrollTop = 0;
+    });
+
+    // Card and poem overlays have no close button: Esc (native to <dialog>)
+    // or a click anywhere outside the card closes them.
+    // Closing restores focus synchronously, so the flag covers that focusin.
+    function closeOverlay(dialog: HTMLDialogElement) {
+      delete dialog.dataset.armed;
+      restoringFocus = true;
+      try {
+        dialog.close();
+      } finally {
+        restoringFocus = false;
+      }
+    }
+    const overlays = [
+      ...document.querySelectorAll<HTMLDialogElement>(
+        "dialog.fav-poem, dialog.fav-focus",
+      ),
+    ];
+    for (const dialog of overlays) {
+      // A card opens on pointer-up, and some browsers (Firefox) then deliver
+      // that same gesture's click to the card that just appeared, which
+      // would open its link or close it again. Only clicks whose press also
+      // started inside the open overlay count.
+      on(dialog, "pointerdown", () => (dialog.dataset.armed = "1"));
+      dialog.addEventListener(
+        "click",
+        (e) => {
+          if (dialog.dataset.armed) return;
+          e.stopPropagation();
+          e.preventDefault();
+        },
+        { capture: true, signal },
+      );
+      on(dialog, "click", () => delete dialog.dataset.armed);
+      const close = dialog.querySelector<HTMLButtonElement>(".fav-close");
+      if (close) on(close, "click", () => closeOverlay(dialog));
+      on(dialog, "click", (e) => {
+        const r = dialog.getBoundingClientRect();
+        const inside =
+          e.clientX >= r.left &&
+          e.clientX <= r.right &&
+          e.clientY >= r.top &&
+          e.clientY <= r.bottom;
+        if (!inside) closeOverlay(dialog);
+      });
+    }
+    on(document, "keydown", (e) => {
+      if (e.key !== "Escape") return;
+      // Esc closes an open card first; otherwise it clears the filters.
+      const open = overlays.filter((d) => d.open);
+      if (open.length) {
+        open.forEach(closeOverlay);
+        return;
+      }
+      clearFilters();
+    });
+
+    // ---------- category filter ----------
+    let cat = "all";
+    // Back to "All". Returns whether anything changed.
+    function clearFilters() {
+      if (cat === "all") return false;
+      cat = "all";
+      filter();
+      return true;
+    }
+    function filter(refit = true) {
+      let count = 0;
+      for (const t of tiles) {
+        const match = cat === "all" || t.dataset.category === cat;
+        t.classList.toggle("dimmed", !match);
+        t.tabIndex = match ? 0 : -1;
+        // Keep links inside hidden-by-filter tiles out of the tab order.
+        t.inert = !match;
+        if (!match) t.classList.remove("focused");
+        if (match) count++;
+      }
+      empty.hidden = count > 0;
+      // Lets CSS emphasise the matches while a category is selected.
+      viewport.classList.toggle("filtering", cat !== "all");
+      for (const c of chips) {
+        const active = c.dataset.cat === cat;
+        c.classList.toggle("active", active);
+        c.setAttribute("aria-pressed", String(active));
+      }
+      const url = new URL(location.href);
+      url.searchParams.delete("q");
+      cat !== "all"
+        ? url.searchParams.set("cat", cat)
+        : url.searchParams.delete("cat");
+      history.replaceState(history.state, "", url);
+      // Zoom to fit the category's tiles; clearing the filter (All, Esc,
+      // clicking outside) glides back to the home view.
+      if (!refit) return;
+      if (cat !== "all") fitTo(count ? visible() : tiles);
+      else goHome();
+    }
+
+    for (const chip of chips) {
+      on(chip, "click", () => {
+        cat = chip.dataset.cat === cat ? "all" : (chip.dataset.cat ?? "all");
+        filter();
+      });
+    }
+
+    // ---------- initial state ----------
+    const params = new URLSearchParams(location.search);
+    const initialCat = params.get("cat");
+    if (initialCat && chips.some((c) => c.dataset.cat === initialCat))
+      cat = initialCat;
+    filter(false);
+    // A ?cat= link opens fitted to that category; otherwise the home view.
+    const initialView = () =>
+      cat !== "all" && visible().length
+        ? fitTo(visible(), false)
+        : goHome(false);
+    initialView();
+    // Reveal only once the camera is in place (avoids a 100%-scale flash).
+    viewport.classList.add("ready");
+
+    let lastW = viewport.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (viewport.clientWidth === lastW) return;
+      lastW = viewport.clientWidth;
+      initialView();
+    });
+    ro.observe(viewport);
+    signal.addEventListener("abort", () => ro.disconnect());
+  }
+
+  document.addEventListener("astro:page-load", init);
+  document.addEventListener("astro:before-swap", () => abort?.abort());
+</script>
+
 <style is:global>
-  .sub {
-    font-size: calc(64px * var(--fsm));
-    color: var(--dim);
-    text-align: center;
+  /* ---------- controls bar (overlaid on the canvas) ---------- */
+  /* One row on every screen size: [category chips] [reset view].
+     The chips scroll sideways when they don't fit. */
+  .fav-panel {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 24px 10px;
+    background: var(--bg);
+    cursor: auto;
   }
-  .center {
-    text-align: center;
+  /* Soft fade from the bar into the canvas. */
+  .fav-panel::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 20px;
+    background: linear-gradient(to bottom, var(--bg), transparent);
+    pointer-events: none;
   }
-  .favorites-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    align-items: start;
-    gap: 16px;
-    margin-bottom: 8px;
+  /* Page heading for screen readers; the canvas speaks for itself visually. */
+  .fav-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
-  @media (min-width: 900px) {
-    .favorites-grid {
-      grid-template-columns: repeat(3, 1fr);
+  .fav-controls {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+    padding: 2px 0 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  .fav-controls::-webkit-scrollbar {
+    height: 4px;
+  }
+  .fav-controls::-webkit-scrollbar-thumb {
+    background: var(--line);
+    border-radius: 4px;
+  }
+  .fav-chips,
+  .fav-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    flex: none;
+    gap: 8px;
+  }
+  .fav-chips .pill {
+    flex: none;
+  }
+  .fav-chip-count {
+    margin-left: 6px;
+    opacity: 0.6;
+  }
+  .fav-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .fav-action svg {
+    width: 14px;
+    height: 14px;
+  }
+  /* The two states ("reset view" / "show all") share one grid cell and
+     cross-fade, so the swap is smooth and the button keeps a steady width. */
+  .fav-action[data-action="reset"] {
+    display: inline-grid;
+  }
+  .fav-action > span {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition:
+      opacity 0.22s ease,
+      transform 0.22s ease,
+      visibility 0.22s;
+  }
+  .fav-action .fav-when-home,
+  .fav-action.is-home .fav-when-away {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px) scale(0.92);
+  }
+  .fav-action.is-home .fav-when-home {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+  .fav-action.no-fade > span {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fav-action > span {
+      transition: none;
     }
   }
 
-  .poems-list {
+  /* ---------- canvas ---------- */
+  .fav-viewport {
+    --z: 1;
+    position: relative;
+    /* Fallback; the script sizes it to fill the window below the header. */
+    height: calc(100dvh - 80px);
+    min-height: 360px;
+    overflow: hidden;
+    border-top: 1px solid var(--line-soft);
+    box-sizing: border-box;
+    background:
+      radial-gradient(circle, var(--line-soft) 1px, transparent 1.5px) 0 0 /
+        22px 22px,
+      var(--bg);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+  }
+  .fav-viewport:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .fav-viewport.ready .fav-stage {
+    visibility: visible;
+  }
+  .fav-viewport.dragging {
+    cursor: grabbing;
+  }
+  .fav-viewport.dragging .fav-tile {
+    pointer-events: none;
+  }
+  /* Hidden until the script has fitted the camera; see "ready". */
+  .fav-stage {
+    visibility: hidden;
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  /* ---------- tiles ---------- */
+  .fav-tile {
+    position: absolute;
+    width: 240px;
+    height: 300px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--line-soft);
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+    cursor: pointer;
+    transition:
+      opacity 0.25s ease,
+      filter 0.25s ease,
+      box-shadow 0.18s ease,
+      border-color 0.18s ease;
+    outline: none;
+  }
+  .fav-tile:hover,
+  .fav-tile.focused,
+  .fav-tile:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  }
+  /* While filtering, text-only matches (poems etc.) get an accent outline:
+     unlike image tiles they're pale cards that blend into the background. */
+  .fav-viewport.filtering .fav-tile--text:not(.dimmed) {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 4px 20px rgba(0, 0, 0, 0.18);
+  }
+  .fav-tile.dimmed {
+    opacity: 0.12;
+    filter: grayscale(1);
+    pointer-events: none;
+  }
+  .fav-tile-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  .fav-tile-text {
     display: flex;
     flex-direction: column;
-    gap: 40px;
-    max-width: 700px;
-    margin-bottom: 8px;
+    gap: 4px;
+    height: 100%;
+    padding: 20px 18px;
+    box-sizing: border-box;
   }
-  .poem-title {
+  .fav-tile-kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .fav-tile-title {
     margin: 0;
-    font-size: calc(19px * var(--fsm));
+    font-size: 17px;
     font-weight: 600;
+    line-height: 1.25;
     color: var(--ink);
-    letter-spacing: -0.01em;
   }
-  .poem-title a {
+  .fav-tile-author {
+    margin: 0;
+    font-size: 13px;
+    font-style: italic;
+    color: var(--mut);
+  }
+  .fav-tile-preview {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--mut);
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  }
+
+  /* Caption that fades in on hover / focus, like a gallery wall label. */
+  .fav-tile-meta {
+    position: absolute;
+    inset: auto 0 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 100%;
+    overflow: auto;
+    padding: 14px 16px;
+    box-sizing: border-box;
+    background: var(--bg-nav);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line-soft);
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease;
+    pointer-events: none;
+  }
+  .fav-tile:hover .fav-tile-meta,
+  .fav-tile.focused .fav-tile-meta,
+  .fav-tile:focus-visible .fav-tile-meta {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  /* Text tiles already show title/author; their caption only adds links. */
+  .fav-tile--text
+    .fav-tile-meta
+    > :is(.fav-tile-kicker, .fav-tile-title, .fav-tile-author) {
+    display: none;
+  }
+  .fav-tile-blurb {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--reading);
+  }
+  .fav-tile-blurb p {
+    margin: 4px 0 0;
+  }
+  .fav-tile-links {
+    display: flex;
+    gap: 14px;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .fav-tile-link {
     color: var(--accent-text);
     text-decoration: none;
-    text-underline-offset: 2px;
   }
-  .poem-title a:hover,
-  .poem-title a:focus-visible {
+  .fav-tile-link:hover {
     text-decoration: underline;
   }
-  .poem-title .min {
+  .fav-tile-hint {
     color: var(--dim);
-    margin-right: 6px;
   }
-  .poem-entry .poem-body {
-    margin: 12px 0 0;
+
+  /* ---------- overlays ---------- */
+  .fav-empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--mut);
+    pointer-events: none;
   }
-  .poem-author {
-    margin: 0.5em 0em 2em 3em;
+  .fav-hint {
+    position: absolute;
+    left: 14px;
+    bottom: 10px;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+    pointer-events: none;
+  }
+
+  .fav-poem {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    width: min(640px, calc(100vw - 32px));
+    max-height: calc(100dvh - 64px);
+    padding: 0;
+    overflow: hidden;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  /* The poem scrolls inside the card (no scrollbar shown), so the close
+     button stays put in the corner. */
+  .fav-poem[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .fav-poem-scroll {
+    min-height: 0;
+    overflow: auto;
+    padding: 28px 32px 36px;
+    scrollbar-width: none;
+  }
+  .fav-poem-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .fav-poem-title {
+    padding-right: 36px;
+  }
+  /* Close button tucked inside the card's upper-right corner. */
+  .fav-close {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: var(--ink);
+    background: var(--bg-nav);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+  .fav-close:hover,
+  .fav-close:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent-text);
+    outline: none;
+  }
+  .fav-close svg {
+    width: 16px;
+    height: 16px;
+  }
+  .fav-poem::backdrop,
+  .fav-focus::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  /* Enlarged card shown when a tile is selected. */
+  .fav-focus {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(460px, calc(100vw - 32px));
+    height: fit-content;
+    max-height: calc(100dvh - 48px);
+    padding: 0;
+    overflow: visible;
+    color: var(--ink);
+    background: none;
+    border: 0;
+  }
+  .fav-focus[open] {
+    animation: fav-pop 0.18s ease-out;
+  }
+  @keyframes fav-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fav-focus[open] {
+      animation: none;
+    }
+  }
+  .fav-tile.fav-tile--overlay {
+    position: relative;
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
+    /* Still scrolls if a card is taller than the screen, but no scrollbar. */
+    scrollbar-width: none;
+    border-color: var(--line);
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+    cursor: auto;
+  }
+  .fav-tile.fav-tile--overlay::-webkit-scrollbar {
+    display: none;
+  }
+  .fav-tile.fav-tile--overlay[data-src] {
+    cursor: pointer;
+  }
+  .fav-tile.fav-tile--overlay:is(:hover, :focus-visible) {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 12px 48px rgba(0, 0, 0, 0.5);
+  }
+  .fav-tile--overlay .fav-tile-img {
+    height: auto;
+    max-height: 60dvh;
+    object-fit: contain;
+    background: var(--bg);
+  }
+  /* Overlay cards always show their caption, below the image. */
+  .fav-tile--overlay .fav-tile-meta {
+    position: static;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 16px 20px 20px;
+    background: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .fav-tile--overlay .fav-tile-title {
+    font-size: 20px;
+  }
+  .fav-tile--overlay .fav-tile-blurb {
+    font-size: 14px;
+  }
+  .fav-tile--overlay .fav-tile-links {
+    font-size: 12.5px;
+  }
+  /* Text-only (non-poem) cards: show the meta's title block too. */
+  .fav-tile--overlay.fav-tile--text .fav-tile-text {
+    display: none;
+  }
+  .fav-tile--overlay.fav-tile--text
+    .fav-tile-meta
+    > :is(.fav-tile-kicker, .fav-tile-title, .fav-tile-author) {
+    display: revert;
+  }
+  .fav-poem-title {
+    margin: 0;
+    font-size: calc(24px * var(--fsm));
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .fav-poem-title a {
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+  .fav-poem-title a:hover {
+    text-decoration: underline;
+  }
+  /* Poems keep their line breaks. */
+  .fav-poem-body p {
+    white-space: pre-line;
+  }
+  .fav-poem-author {
+    margin: 6px 0 20px;
     font-size: calc(14px * var(--fsm));
-    color: var(--dim);
     font-style: italic;
+    color: var(--dim);
   }
-  .poem-entry {
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 2em;
+
+  /* ---------- phones ---------- */
+  @media (max-width: 640px) {
+    .fav-panel {
+      padding: 10px 14px 8px;
+      gap: 8px;
+    }
+    .fav-action {
+      padding: 7px 10px;
+    }
+    .fav-action-label {
+      display: none;
+    }
+    .fav-hint {
+      display: none;
+    }
   }
 </style>
