@@ -1,7 +1,8 @@
 ---
-import { type CollectionEntry, getCollection } from "astro:content";
+import { type CollectionEntry, getCollection, render } from "astro:content";
 import Layout from "@layouts/Layout.astro";
 import FavoriteTile from "@components/FavoriteTile.astro";
+import FavoriteCard from "@components/FavoriteCard.astro";
 import { Icon } from "astro-icon/components";
 
 const favorites = await getCollection("favorites");
@@ -82,6 +83,16 @@ const tiles = ordered.map((entry, i) => {
     y: row * STEP_Y + (col % 2 ? STEP_Y / 2 : 0),
   };
 });
+
+// ---------- list view (the original Favorites layout) ----------
+// Category grids of cards, then poems as a reading list.
+const cardCategories = categories.filter((c) => c !== "poems");
+const poemContents = await Promise.all(
+  (byCategory.poems ?? []).map(async (entry) => ({
+    entry,
+    Content: (await render(entry)).Content,
+  })),
+);
 ---
 
 <Layout
@@ -144,6 +155,17 @@ const tiles = ordered.map((entry, i) => {
         <button
           class="pill fav-action"
           type="button"
+          data-view="list"
+          aria-label="Switch to list view"
+          title="Switch to list view"
+        >
+          <Icon name="tabler:layout-list" /><span class="fav-action-label"
+            >list view</span
+          >
+        </button>
+        <button
+          class="pill fav-action"
+          type="button"
           data-action="reset"
           id="favReset"
           aria-label="Reset view"
@@ -166,6 +188,79 @@ const tiles = ordered.map((entry, i) => {
       drag to pan · scroll or double-click to zoom · click a tile
     </p>
   </div>
+
+  <div class="wrap wrap--wide fav-list" id="favList" hidden>
+    <div class="page-head fav-list-head">
+      <h1 class="page-title">Favorites<Icon name="tabler:heart" /></h1>
+      <button
+        class="pill fav-action"
+        type="button"
+        data-view="canvas"
+        aria-label="Switch to canvas view"
+        title="Switch to canvas view"
+      >
+        <Icon name="tabler:layout-board" /><span class="fav-action-label"
+          >canvas view</span
+        >
+      </button>
+    </div>
+
+    {
+      cardCategories.map((category) => (
+        <>
+          <div class="year">{labelOf(category)}</div>
+          <div class="favorites-grid">
+            {byCategory[category].map((entry) => (
+              <FavoriteCard entry={entry} />
+            ))}
+          </div>
+        </>
+      ))
+    }
+
+    {
+      poemContents.length > 0 && (
+        <>
+          <div class="year">Poems</div>
+          <div class="poems-list">
+            {poemContents.map(({ entry, Content }) => (
+              <div class="poem-entry">
+                <h3 class="poem-title">
+                  <span class="min">※</span>
+                  {entry.data.src ? (
+                    <a href={entry.data.src}>{entry.data.title}</a>
+                  ) : (
+                    entry.data.title
+                  )}
+                  {entry.data.author && (
+                    <p class="poem-author">by {entry.data.author}</p>
+                  )}
+                </h3>
+                <div class="article poem-body">
+                  <Content />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )
+    }
+
+    <p class="fav-list-end" aria-hidden="true">※</p>
+  </div>
+
+  <!-- Apply a remembered list view before first paint (no canvas flash). -->
+  <script is:inline>
+    (() => {
+      let view = new URLSearchParams(location.search).get("view");
+      try {
+        view ??= localStorage.getItem("favorites:view");
+      } catch {}
+      if (view !== "list") return;
+      document.getElementById("favList").hidden = false;
+      document.getElementById("favViewport").hidden = true;
+    })();
+  </script>
 
   <dialog class="fav-focus" id="favFocus">
     <button
@@ -884,6 +979,42 @@ const tiles = ordered.map((entry, i) => {
     // Reveal only once the camera is in place (avoids a 100%-scale flash).
     viewport.classList.add("ready");
 
+    // ---------- list / canvas view ----------
+    // "list view" shows the original Favorites layout; the choice is kept
+    // in localStorage and in the URL (?view=list) so it can be linked.
+    const list = document.getElementById("favList");
+    function setView(view: "list" | "canvas") {
+      if (!list) return;
+      const isList = view === "list";
+      list.hidden = !isList;
+      viewport.hidden = isList;
+      try {
+        localStorage.setItem("favorites:view", view);
+      } catch {
+        /* storage unavailable: the URL still records the view */
+      }
+      const url = new URL(location.href);
+      isList
+        ? url.searchParams.set("view", "list")
+        : url.searchParams.delete("view");
+      history.replaceState(history.state, "", url);
+      window.scrollTo(0, 0);
+      if (!isList) {
+        // The canvas can't measure itself while hidden, so size and frame
+        // it now that it's visible again.
+        sizeToWindow();
+        initialView();
+        viewport.focus({ preventScroll: true });
+      }
+    }
+    for (const btn of document.querySelectorAll<HTMLButtonElement>(
+      "[data-view]",
+    )) {
+      on(btn, "click", () =>
+        setView(btn.dataset.view === "list" ? "list" : "canvas"),
+      );
+    }
+
     let lastW = viewport.clientWidth;
     const ro = new ResizeObserver(() => {
       if (viewport.clientWidth === lastW) return;
@@ -1426,5 +1557,79 @@ const tiles = ordered.map((entry, i) => {
     .fav-hint {
       display: none;
     }
+  }
+
+  /* ---------- list view (the original Favorites layout) ---------- */
+  .fav-viewport[hidden],
+  .fav-list[hidden] {
+    display: none !important;
+  }
+  .fav-list .fav-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .fav-list .fav-action {
+    flex: none;
+  }
+  .fav-list .favorites-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    align-items: start;
+    gap: 16px;
+    margin-bottom: 8px;
+  }
+  @media (min-width: 900px) {
+    .fav-list .favorites-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  .fav-list .poems-list {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    max-width: 700px;
+    margin-bottom: 8px;
+  }
+  .fav-list .poem-title {
+    margin: 0;
+    font-size: calc(19px * var(--fsm));
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  .fav-list .poem-title a {
+    color: var(--accent-text);
+    text-decoration: none;
+    text-underline-offset: 2px;
+  }
+  .fav-list .poem-title a:hover,
+  .fav-list .poem-title a:focus-visible {
+    text-decoration: underline;
+  }
+  .fav-list .poem-title .min {
+    color: var(--dim);
+    margin-right: 6px;
+  }
+  .fav-list .poem-entry .poem-body {
+    margin: 12px 0 0;
+  }
+  .fav-list .poem-author {
+    margin: 0.5em 0em 2em 3em;
+    font-size: calc(14px * var(--fsm));
+    color: var(--dim);
+    font-style: italic;
+  }
+  .fav-list .poem-entry {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 2em;
+  }
+  .fav-list .fav-list-end {
+    margin: 40px 0 60px;
+    font-size: calc(64px * var(--fsm));
+    font-weight: 700;
+    color: var(--dim);
+    text-align: center;
   }
 </style>
