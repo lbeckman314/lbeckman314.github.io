@@ -35,6 +35,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Astro keeps optimized images in node_modules/.astro between builds.
+      # `npm ci` wipes node_modules, so restore this after installing.
+      - name: Cache optimized images
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.astro
+          key: astro-assets-${{ hashFiles('src/**/*.png', 'src/**/*.jpg', 'src/**/*.jpeg', 'src/**/*.webp', 'astro.config.mjs', 'package-lock.json') }}
+          restore-keys: |
+            astro-assets-
+
       - name: Build with Astro
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
