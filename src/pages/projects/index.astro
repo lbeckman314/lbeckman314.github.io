@@ -11,8 +11,10 @@ import { Icon } from "astro-icon/components";
 
 const projects = (await getCollection("projects"))
   .filter(shouldListPage)
-const projectCards = (await withProjectsData(projects)).sort((a, b) =>
-  a.data.title.localeCompare(b.data.title),
+const projectCards = (await withProjectsData(projects)).sort(
+  (a, b) =>
+    ((b.data.updated ?? b.data.date)?.valueOf() ?? 0) -
+    ((a.data.updated ?? a.data.date)?.valueOf() ?? 0),
 );
 
 const proProjects = projectCards.filter(
@@ -42,7 +44,7 @@ const tags = projectCards
   <div class="filter-row">
     <TagsToggle />
     <button
-      class="pill sort-toggle active"
+      class="pill sort-toggle"
       type="button"
       data-sort="title"
       aria-pressed="false"
@@ -50,7 +52,7 @@ const tags = projectCards
       A→Z
     </button>
     <button
-      class="pill sort-toggle"
+      class="pill sort-toggle active"
       type="button"
       data-sort="updated"
       aria-pressed="true"
@@ -141,7 +143,7 @@ const tags = projectCards
 </Layout>
 
 <script>
-  const SORT_KEY = "ddb-project-sort";
+  const SORT_KEY = "ddb-project-sort-v2";
 
   function bindProjectSort() {
     const buttons = Array.from(
@@ -176,7 +178,7 @@ const tags = projectCards
       button.addEventListener("click", () => applySort(button.dataset.sort ?? "title"));
     }
 
-    applySort(localStorage.getItem(SORT_KEY) ?? "title");
+    applySort(localStorage.getItem(SORT_KEY) ?? "updated");
   }
 
   bindProjectSort();
