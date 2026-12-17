@@ -3,7 +3,7 @@ title: "Full Stack Software Developer"
 org: "Saltire Software Inc."
 orgHref: "https://saltire.com"
 location: "Portland, OR"
-period: "May 2022 — Sep 2022"
+period: "May 2022 — Aug 2022"
 order: 2
 ---
 
