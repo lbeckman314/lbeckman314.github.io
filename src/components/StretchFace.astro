@@ -1,6 +1,6 @@
 ---
 // A head you can grab, stretch and spin, after the Mario 64 title screen.
-import type { LookName } from "@lib/face/looks";
+import { LOOKS, type LookName } from "@lib/face/looks";
 
 interface Props {
   look: LookName;
@@ -9,6 +9,7 @@ interface Props {
 }
 
 const { look, alt, height = "420px" } = Astro.props;
+const { cap, beard, toy } = LOOKS[look].shape;
 ---
 
 <div class="stretch-face" data-look={look} style={`--sf-height: ${height}`}>
@@ -16,14 +17,26 @@ const { look, alt, height = "420px" } = Astro.props;
   ></canvas>
   <div class="stretch-face-bar">
     <button type="button" data-hold aria-pressed="false">Hold stretch</button>
-    <button type="button" data-cap aria-pressed="false">Cap</button>
-    <button type="button" data-beard aria-pressed="false">Full beard</button>
+    <button type="button" data-cap aria-pressed={cap ? "true" : "false"}>Cap</button>
+    <button type="button" data-beard aria-pressed={beard > 0.5 ? "true" : "false"}>Full beard</button>
+    {
+      toy &&
+        ["Grin", "Wink", "Tongue"].map((name) => (
+          <button
+            type="button"
+            data-expression={name.toLowerCase()}
+            aria-pressed="false"
+          >
+            {name}
+          </button>
+        ))
+    }
     <button type="button" data-reset>Reset</button>
   </div>
 </div>
 
 <script>
-  import type { StretchFace } from "@lib/face/stretch";
+  import type { Expression, StretchFace } from "@lib/face/stretch";
   import type { LookName } from "@lib/face/looks";
 
   function init(root: HTMLElement) {
@@ -64,8 +77,24 @@ const { look, alt, height = "420px" } = Astro.props;
         face?.setStyle(button === cap ? { cap: on } : { beard: on ? 1 : 0 });
       });
     }
+    // One expression at a time; pressing it again goes back to rest.
+    const moods = [
+      ...root.querySelectorAll<HTMLButtonElement>("[data-expression]"),
+    ];
+    const setMood = (mood?: HTMLButtonElement) => {
+      for (const b of moods) b.setAttribute("aria-pressed", String(b === mood));
+      face?.setExpression((mood?.dataset.expression ?? "rest") as Expression);
+    };
+    for (const button of moods) {
+      button.addEventListener("click", () =>
+        setMood(
+          button.getAttribute("aria-pressed") === "true" ? undefined : button,
+        ),
+      );
+    }
     reset.addEventListener("click", () => {
       setHold(false);
+      setMood();
       face?.reset();
     });
 
@@ -107,6 +136,9 @@ const { look, alt, height = "420px" } = Astro.props;
   }
   .stretch-face[data-look="clay"] {
     background: #6f9a94;
+  }
+  .stretch-face[data-look="vinyl"] {
+    background: #c94f3d;
   }
   .stretch-face canvas {
     width: 100%;

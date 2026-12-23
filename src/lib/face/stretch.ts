@@ -7,6 +7,16 @@ import {
 import { buildHead } from "./head";
 import { beardStrength, headMaterial, LOOKS, outlineMaterial, type LookName } from "./looks";
 
+export type Expression = "rest" | "grin" | "wink" | "tongue";
+
+// How far each expression goes: open grin, one eye shut, tongue out.
+const EXPRESSIONS: Record<Expression, [number, number, number]> = {
+  rest: [0, 0, 0],
+  grin: [1, 0, 0],
+  wink: [0.45, 1, 0],
+  tongue: [0.85, 0, 1],
+};
+
 interface Pull {
   weights: Float32Array;
   offset: Vector3;
@@ -22,6 +32,8 @@ export interface StretchFace {
   setHold(on: boolean): void;
   /** Swap cap and beard. Drops any stretch in progress. */
   setStyle(style: { cap?: boolean; beard?: number }): void;
+  /** Only looks with a mouth that opens (vinyl) do more than wink. */
+  setExpression(name: Expression): void;
   /** Scripted pull, in head space. For demos and tests. */
   poke(at: [number, number, number], by: [number, number, number]): void;
   turn(yaw: number, pitch: number): void;
@@ -43,7 +55,8 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
   const material = headMaterial(look);
   const head = new Mesh(geometry, material);
   head.frustumCulled = false;
-  head.position.y = -1.2;
+  head.position.y = -1.2 + (look.raise ?? 0);
+  head.scale.setScalar(look.scale ?? 1);
   scene.add(head);
   if (look.outline) {
     const ink = new Mesh(geometry, outlineMaterial(look.outline));
@@ -55,16 +68,22 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
   let rest: Float32Array;
   let blink: Float32Array;
   let live: Float32Array;
+  let grin: Float32Array | undefined;
+  let tongue: Float32Array | undefined;
   const track = () => {
     position = geometry.getAttribute("position") as BufferAttribute;
     live = position.array as Float32Array;
     rest = live.slice();
     blink = geometry.getAttribute("blink").array as Float32Array;
+    grin = geometry.getAttribute("grin")?.array as Float32Array | undefined;
+    tongue = geometry.getAttribute("tongue")?.array as Float32Array | undefined;
   };
   track();
 
   let pulls: Pull[] = [];
   let hold = false;
+  let wanted = EXPRESSIONS.rest;
+  const mood = [0, 0, 0];
   let yaw = 0;
   let pitch = 0;
   let spinYaw = 0;
@@ -221,7 +240,18 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
 
   const deform = (lids: number) => {
     live.set(rest);
-    if (lids > 0) for (let i = 0; i < live.length; i++) live[i] += blink[i] * lids;
+    const add = (delta: Float32Array | undefined, amount: number) => {
+      if (delta && amount > 0) for (let i = 0; i < live.length; i++) live[i] += delta[i] * amount;
+    };
+    add(blink, lids);
+    if (mood[1] > lids) {
+      const wink = mood[1] - lids;
+      for (let i = 0; i < live.length; i += 3) {
+        if (rest[i] < 0) for (let k = 0; k < 3; k++) live[i + k] += blink[i + k] * wink;
+      }
+    }
+    add(grin, mood[0]);
+    add(tongue, mood[2]);
     for (const { weights, offset } of pulls) {
       for (let i = 0; i < weights.length; i++) {
         const w = weights[i];
@@ -287,8 +317,17 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
     const t = (clock - nextBlink) / 0.22;
     const lids = t > 0 && t < 1 && !calm.matches ? Math.sin(t * Math.PI) : 0;
 
-    if (pulls.length || lids || dirty) {
-      dirty = pulls.length > 0 || lids > 0;
+    // Ease towards the current expression.
+    let moving = false;
+    for (let i = 0; i < 3; i++) {
+      const gap = wanted[i] - mood[i];
+      if (!gap) continue;
+      moving = true;
+      mood[i] = Math.abs(gap) < 0.002 ? wanted[i] : mood[i] + gap * (1 - Math.exp(-12 * dt));
+    }
+
+    if (pulls.length || lids || moving || dirty) {
+      dirty = pulls.length > 0 || lids > 0 || moving;
       deform(lids);
     }
     renderer.render(scene, camera);
@@ -327,7 +366,11 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
       pulls = [];
       drags.clear();
       material.uniforms.uBeard.value = beardStrength(shape.beard);
+      material.uniforms.uCap.value = +shape.cap;
       dirty = true;
+    },
+    setExpression(name) {
+      wanted = EXPRESSIONS[name];
     },
     poke(at, by) {
       const pull = addPull(new Vector3(...at), false);

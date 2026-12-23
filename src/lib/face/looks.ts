@@ -2,14 +2,17 @@
 import { Color, ShaderMaterial, BackSide, DoubleSide, Vector2, Vector3 } from "three";
 import { LIKENESS, type HeadShape } from "./head";
 
-export type LookName = "sixty-four" | "papercraft" | "ink" | "clay";
+export type LookName = "sixty-four" | "papercraft" | "ink" | "clay" | "vinyl";
 
 export interface Look {
   shape: HeadShape;
-  shading: "gouraud" | "facet" | "toon" | "clay";
+  shading: "gouraud" | "facet" | "toon" | "clay" | "vinyl";
   /** Render height in pixels; unset means full resolution. */
   scanlines?: number;
   outline?: number;
+  /** Size and height in the frame, where the default doesn't fit. */
+  scale?: number;
+  raise?: number;
   /** Spring stiffness and damping: how the face snaps back. */
   spring: [number, number];
   /** Radius, in cm, of what a grab pulls along. */
@@ -61,6 +64,20 @@ export const LOOKS: Record<LookName, Look> = {
     grab: 7.5,
     colors: { ...colors, skin: "#f0bea6", cap: "#343a4d" },
   },
+  vinyl: {
+    shape: {
+      ...LIKENESS, subdivide: 2, eyes: 1.5, nose: 0.9, soften: 5, beard: 1, toy: true,
+    },
+    shading: "vinyl",
+    scale: 0.88,
+    raise: 1.5,
+    spring: [110, 6],
+    grab: 7,
+    colors: {
+      skin: "#edbfa2", blush: "#e59483", lip: "#cf8a7c", beard: "#dba548", brow: "#bd8a3f",
+      hair: "#d29a3c", tips: "#edc067", cap: "#2b2c31", badge: "#f1eee8", iris: "#5a92dc",
+    },
+  },
 };
 
 const VERTEX = /* glsl */ `
@@ -98,12 +115,19 @@ varying float vLight;
 uniform vec3 uKey;
 uniform vec2 uLook;
 uniform float uBeard;
+uniform float uCap;
 uniform vec3 cSkin, cBlush, cLip, cBeard, cBrow, cHair, cTips, cCap, cBadge, cIris;
 
 #ifdef FACET
 #define LIP step(0.7, vMask.z)
 #else
 #define LIP 1.0
+#endif
+
+#ifdef VINYL
+#define HIGHLIGHT 0.15
+#else
+#define HIGHLIGHT 0.1
 #endif
 
 float bar(vec2 p, vec2 a, vec2 b, float r) {
@@ -127,6 +151,8 @@ float edge(float m) {
   return smoothstep(0.5 - w, 0.5 + w, m);
 #elif defined(CLAY)
   return smoothstep(0.3, 0.7, m);
+#elif defined(VINYL)
+  return smoothstep(0.4, 0.6, m);
 #elif defined(FACET)
   return smoothstep(0.1, 0.85, m);
 #else
@@ -164,21 +190,48 @@ void main() {
     base = mix(base, cHair, edge(vAux.y));
     base = mix(base, cBeard, edge(vMask.x) * uBeard);
     base = mix(base, cBrow, edge(vMask.y * 0.85) * 0.85);
+#ifdef VINYL
+    base = mix(base, vec3(0.13, 0.1, 0.1), smoothstep(0.74, 0.82, vAux.z));
+#else
     base = mix(base, cBrow * 0.45, smoothstep(0.35, 0.9, vAux.z) * 0.8);
+#endif
     base = mix(base, cLip * 0.42, smoothstep(0.62, 0.95, vMask.w));
+#ifdef VINYL
+    // Shade cast by the brim.
+    base *= 1.0 - 0.42 * uCap * step(0.0, vRest.z) * smoothstep(3.5, 4.0, vRest.y + 0.012 * vRest.x * vRest.x);
+#endif
   } else if (vPart < 1.5) {
     vec3 d = normalize(vAux);
     vec3 look = normalize(vec3(uLook, 1.0));
     float a = acos(clamp(dot(d, look), -1.0, 1.0));
     base = vec3(0.97, 0.96, 0.94);
+#ifdef VINYL
+    base = mix(base, cIris * 0.5, line(a - 0.72));
+    base = mix(base, cIris * (0.95 - 0.75 * (d.y - look.y)), line(a - 0.65));
+    base = mix(base, vec3(0.04), line(a - 0.38));
+    base *= 0.72 + 0.28 * smoothstep(0.62, 0.2, d.y);
+#else
     base = mix(base, cIris * 0.45, line(a - 0.6));
     base = mix(base, cIris, line(a - 0.52));
     base = mix(base, vec3(0.05), line(a - 0.25));
-    base = mix(base, vec3(1.0), line(length(d - normalize(look + vec3(-0.2, 0.24, 0.0))) - 0.1));
+#endif
+    base = mix(base, vec3(1.0), line(length(d - normalize(look + vec3(-0.2, 0.24, 0.0))) - HIGHLIGHT));
+#ifdef VINYL
+    gloss = 0.0;
+#else
     gloss = 0.6;
+#endif
   } else if (vPart < 2.5) {
     base = cCap;
     if (vAux.z > 0.99) base = mix(base, cBadge, line(badge((vAux.xy - vec2(0.0, 9.1)) / 1.25) * 1.25));
+  } else if (vPart > 5.5) {
+    gloss = 0.3;
+    if (vAux.x < 0.5) base = vec3(0.2, 0.06, 0.07);
+    else if (vAux.x < 1.5) base = vec3(0.97, 0.96, 0.93) * (1.0 - 0.1 * smoothstep(0.9, 1.0, cos(vAux.y * 6.283 * 8.0)));
+    else base = vec3(0.88, 0.42, 0.43) * (1.0 - 0.16 * smoothstep(0.25, 0.0, abs(vAux.y)));
+  } else if (vPart > 4.5) {
+    base = cBeard * (0.97 + 0.05 * sin(vAux.z * 25.13)) * mix(1.0, 0.9, vAux.y);
+    gloss = 0.22;
   } else if (vPart > 3.5) {
     base = mix(cHair, cTips, clamp(vAux.x * 0.45 + vAux.y * vAux.y * 0.6, 0.0, 1.0));
 #if defined(TOON)
@@ -187,6 +240,10 @@ void main() {
     // Fine grooves along each lock.
     base *= 0.93 + 0.07 * sin(vAux.z * 6.283 * 7.0 + vAux.x * 20.0);
     gloss = 0.2;
+#elif defined(VINYL)
+    base = mix(cHair, cTips, 0.5 + 0.5 * sin(vAux.z * 25.13 + vAux.x * 20.0));
+    base = mix(base, cHair, 0.45);
+    gloss = 0.24;
 #endif
   } else {
     base = cCap * (vAux.x > 0.5 ? 0.62 : 1.12);
@@ -208,6 +265,18 @@ void main() {
   float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
   color = base * (mix(vec3(0.42, 0.33, 0.4), vec3(0.62, 0.62, 0.66), sky) + 0.62 * wrap * vec3(1.0, 0.95, 0.86));
   color += spec * gloss + rim * vec3(0.2, 0.17, 0.22);
+#elif defined(VINYL)
+  float facing = max(dot(n, view), 0.0);
+  float wrap = clamp((dot(n, uKey) + 0.4) / 1.4, 0.0, 1.0);
+  float spec = pow(max(dot(n, normalize(uKey + view)), 0.0), 22.0);
+  color = base * (mix(vec3(0.44, 0.34, 0.32), vec3(0.58, 0.58, 0.6), sky) + 0.56 * wrap * vec3(1.0, 0.97, 0.9));
+  // Creases between locks fall away into a warm shadow.
+  if (vPart > 3.5 && vPart < 5.5) {
+    color *= mix(vec3(0.5, 0.36, 0.24), vec3(1.0), smoothstep(0.05, 0.75, facing));
+    // Undersides and the hair behind the neck.
+    color *= mix(vec3(0.62, 0.48, 0.36), vec3(1.0), smoothstep(-0.9, 0.1, n.y + 0.4 * facing));
+  }
+  color += spec * gloss + pow(1.0 - facing, 3.0) * 0.06;
 #elif defined(FACET)
   float grain = (hash(floor(n * 40.0)) - 0.5) * 0.05;
   color = base * (0.5 + 0.18 * sky + 0.5 * key + grain);
@@ -240,6 +309,7 @@ export function headMaterial(look: Look) {
       uKey: { value: new Vector3(-0.42, 0.5, 0.85).normalize() },
       uLook: { value: new Vector2() },
       uBeard: { value: beardStrength(look.shape.beard) },
+      uCap: { value: +look.shape.cap },
       ...Object.fromEntries(
         Object.entries(look.colors).map(([name, hex]) => [cap(name), { value: raw(hex) }]),
       ),
