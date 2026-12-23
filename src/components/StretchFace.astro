@@ -1,0 +1,139 @@
+---
+// A head you can grab, stretch and spin, after the Mario 64 title screen.
+import type { LookName } from "@lib/face/looks";
+
+interface Props {
+  look: LookName;
+  alt: string;
+  height?: string;
+}
+
+const { look, alt, height = "420px" } = Astro.props;
+---
+
+<div class="stretch-face" data-look={look} style={`--sf-height: ${height}`}>
+  <canvas tabindex="0" role="img" aria-label={`${alt}. Arrow keys turn it.`}
+  ></canvas>
+  <div class="stretch-face-bar">
+    <button type="button" data-hold aria-pressed="false">Hold stretch</button>
+    <button type="button" data-reset>Reset</button>
+  </div>
+</div>
+
+<script>
+  import type { StretchFace } from "@lib/face/stretch";
+  import type { LookName } from "@lib/face/looks";
+
+  function init(root: HTMLElement) {
+    if (root.dataset.ready) return;
+    root.dataset.ready = "true";
+    const canvas = root.querySelector("canvas")!;
+    const hold = root.querySelector<HTMLButtonElement>("[data-hold]")!;
+    const reset = root.querySelector<HTMLButtonElement>("[data-reset]")!;
+    let face: StretchFace | undefined;
+    let gone = false;
+
+    // Three.js only loads once a face is about to scroll into view.
+    const near = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        const { createStretchFace } = await import("@lib/face/stretch");
+        if (gone) return;
+        face = createStretchFace(canvas, root.dataset.look as LookName);
+      },
+      { rootMargin: "200px" },
+    );
+    near.observe(root);
+
+    const setHold = (on: boolean) => {
+      hold.setAttribute("aria-pressed", String(on));
+      face?.setHold(on);
+    };
+    hold.addEventListener("click", () =>
+      setHold(hold.getAttribute("aria-pressed") !== "true"),
+    );
+    reset.addEventListener("click", () => {
+      setHold(false);
+      face?.reset();
+    });
+
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        gone = true;
+        near.disconnect();
+        face?.destroy();
+      },
+      { once: true },
+    );
+  }
+
+  const initAll = () =>
+    document.querySelectorAll<HTMLElement>(".stretch-face").forEach(init);
+  document.addEventListener("astro:page-load", initAll);
+  initAll();
+</script>
+
+<style is:global>
+  .stretch-face {
+    position: relative;
+    height: var(--sf-height);
+    margin: 24px 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  .stretch-face[data-look="sixty-four"] {
+    background: linear-gradient(#3b6fd6, #9cc7f5);
+  }
+  .stretch-face[data-look="papercraft"] {
+    background: #cfd8c4;
+  }
+  .stretch-face[data-look="ink"] {
+    background: #f5a623;
+  }
+  .stretch-face[data-look="clay"] {
+    background: #6f9a94;
+  }
+  .stretch-face canvas {
+    width: 100%;
+    height: 100%;
+    cursor: move;
+    touch-action: none;
+  }
+  .stretch-face[data-look="sixty-four"] canvas {
+    image-rendering: pixelated;
+  }
+  .stretch-face canvas:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+  .stretch-face canvas[data-over="head"] {
+    cursor: grab;
+  }
+  .stretch-face canvas[data-grab="pull"] {
+    cursor: grabbing;
+  }
+  .stretch-face-bar {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    display: flex;
+    gap: 8px;
+  }
+  .stretch-face-bar button {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(13, 13, 15, 0.72);
+    color: #fff;
+    font-size: calc(13px * var(--fsm));
+  }
+  .stretch-face-bar button[aria-pressed="true"] {
+    background: #fff;
+    color: #0d0d0f;
+  }
+</style>

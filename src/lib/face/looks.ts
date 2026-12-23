@@ -1,0 +1,250 @@
+// The looks being compared. Each is a head shape plus a way of shading it.
+import { Color, ShaderMaterial, BackSide, DoubleSide, Vector2, Vector3 } from "three";
+import { LIKENESS, type HeadShape } from "./head";
+
+export type LookName = "sixty-four" | "papercraft" | "ink" | "clay";
+
+export interface Look {
+  shape: HeadShape;
+  shading: "gouraud" | "facet" | "toon" | "clay";
+  /** Render height in pixels; unset means full resolution. */
+  scanlines?: number;
+  outline?: number;
+  /** Spring stiffness and damping: how the face snaps back. */
+  spring: [number, number];
+  /** Radius, in cm, of what a grab pulls along. */
+  grab: number;
+  colors: Record<"skin" | "blush" | "lip" | "beard" | "hair" | "cap" | "badge" | "iris", string>;
+}
+
+const colors = {
+  skin: "#e0a588",
+  blush: "#d97a66",
+  lip: "#c4695f",
+  beard: "#7a4a31",
+  hair: "#4a3226",
+  cap: "#2b2f3a",
+  badge: "#f1eee8",
+  iris: "#7f9a8c",
+};
+
+export const LOOKS: Record<LookName, Look> = {
+  "sixty-four": {
+    shape: { ...LIKENESS, subdivide: 0, eyes: 1.3, nose: 1.12 },
+    shading: "gouraud",
+    scanlines: 240,
+    spring: [150, 7],
+    grab: 6.5,
+    colors: { ...colors, skin: "#f0ab88", blush: "#e8806a", cap: "#2c3350" },
+  },
+  papercraft: {
+    shape: { ...LIKENESS, subdivide: 0, eyes: 1.2 },
+    shading: "facet",
+    spring: [260, 15],
+    grab: 5.5,
+    colors,
+  },
+  ink: {
+    shape: { ...LIKENESS, subdivide: 2, eyes: 1.3, nose: 1.05 },
+    shading: "toon",
+    outline: 0.17,
+    spring: [120, 5],
+    grab: 6,
+    colors: { ...colors, skin: "#f2b796", blush: "#ec8f79", beard: "#8a4b2c", cap: "#30343f" },
+  },
+  clay: {
+    shape: {
+      subdivide: 2, exaggerate: 0.9, eyes: 1.6, nose: 1.4, ears: 1.3, jaw: 1.14, cap: 0.94,
+    },
+    shading: "clay",
+    spring: [80, 8],
+    grab: 7.5,
+    colors: { ...colors, skin: "#eba687", beard: "#8a4f33", cap: "#343a4d" },
+  },
+};
+
+const VERTEX = /* glsl */ `
+attribute float part;
+attribute vec4 mask;
+attribute vec3 aux;
+varying float vPart;
+varying vec4 vMask;
+varying vec3 vAux;
+varying vec3 vNormalV;
+varying vec3 vView;
+varying vec3 vRest;
+varying float vLight;
+uniform vec3 uKey;
+void main() {
+  vPart = part;
+  vMask = mask;
+  vAux = aux;
+  vNormalV = normalize(normalMatrix * normal);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vView = -mv.xyz;
+  vRest = position;
+  vLight = max(dot(vNormalV, uKey), 0.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const FRAGMENT = /* glsl */ `
+varying float vPart;
+varying vec4 vMask;
+varying vec3 vAux;
+varying vec3 vNormalV;
+varying vec3 vView;
+varying vec3 vRest;
+varying float vLight;
+uniform vec3 uKey;
+uniform vec2 uLook;
+uniform vec3 cSkin, cBlush, cLip, cBeard, cHair, cCap, cBadge, cIris;
+
+#ifdef FACET
+#define LIP step(0.7, vMask.z)
+#else
+#define LIP 1.0
+#endif
+
+float bar(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 d = b - a;
+  return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)) - r;
+}
+// Crossed pick and hammer.
+float badge(vec2 p) {
+  float d = min(bar(p, vec2(-1.7, -1.5), vec2(1.1, 1.25), 0.2),
+                bar(p, vec2(1.7, -1.5), vec2(-1.1, 1.25), 0.2));
+  d = min(d, bar(p, vec2(-1.75, 0.75), vec2(-0.6, 1.75), 0.36));
+  vec2 q = p - vec2(0.2, 0.35);
+  float arc = abs(length(q) - 1.45) - 0.2;
+  float wedge = dot(normalize(q), normalize(vec2(1.0, 1.0)));
+  return min(d, max(arc, (0.62 - wedge) * 1.6));
+}
+// Crisp styles redraw mask edges per pixel; soft ones let them blur.
+float edge(float m) {
+#if defined(TOON)
+  float w = fwidth(m) + 1e-4;
+  return smoothstep(0.5 - w, 0.5 + w, m);
+#elif defined(CLAY)
+  return smoothstep(0.3, 0.7, m);
+#elif defined(FACET)
+  return smoothstep(0.1, 0.85, m);
+#else
+  return m;
+#endif
+}
+float line(float d) {
+  float w = fwidth(d) + 1e-4;
+  return smoothstep(w, -w, d);
+}
+#ifdef GOURAUD
+float bayer(vec2 p) {
+  vec2 a = floor(mod(p, 4.0));
+  vec2 lo = mod(a, 2.0), hi = floor(a / 2.0);
+  float m = 4.0 * mod(2.0 * lo.x + 3.0 * lo.y, 4.0) + mod(2.0 * hi.x + 3.0 * hi.y, 4.0);
+  return m / 16.0 - 0.47;
+}
+#endif
+#ifdef FACET
+float hash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }
+#endif
+
+void main() {
+  vec3 view = normalize(vView);
+  vec3 n = normalize(vNormalV);
+#ifdef FACET
+  n = normalize(cross(dFdx(vView), dFdy(vView)));
+  if (dot(n, view) < 0.0) n = -n;
+#endif
+  vec3 base;
+  float gloss = 0.12;
+  if (vPart < 0.5) {
+    base = mix(cSkin, cBlush, clamp(vAux.x, 0.0, 1.0) * 0.6);
+    base = mix(base, cLip, edge(vMask.z * LIP));
+    base = mix(base, cHair, edge(vAux.y));
+    base = mix(base, cBeard, edge(vMask.x) * 0.94);
+    base = mix(base, cHair, edge(vMask.y));
+    base = mix(base, cLip * 0.42, smoothstep(0.62, 0.95, vMask.w));
+  } else if (vPart < 1.5) {
+    vec3 d = normalize(vAux);
+    vec3 look = normalize(vec3(uLook, 1.0));
+    float a = acos(clamp(dot(d, look), -1.0, 1.0));
+    base = vec3(0.97, 0.96, 0.94);
+    base = mix(base, cIris * 0.45, line(a - 0.56));
+    base = mix(base, cIris, line(a - 0.48));
+    base = mix(base, vec3(0.05), line(a - 0.25));
+    base = mix(base, vec3(1.0), line(length(d - normalize(look + vec3(-0.2, 0.24, 0.0))) - 0.1));
+    gloss = 0.6;
+  } else if (vPart < 2.5) {
+    base = cCap;
+    if (vAux.z > 0.99) base = mix(base, cBadge, line(badge((vAux.xy - vec2(0.0, 9.1)) / 1.25) * 1.25));
+  } else {
+    base = cCap * (vAux.x > 0.5 ? 0.62 : 1.12);
+  }
+
+  float key = max(dot(n, uKey), 0.0);
+  float sky = 0.5 + 0.5 * n.y;
+  vec3 color;
+#if defined(TOON)
+  float w = fwidth(key) + 1e-3;
+  float lit = smoothstep(0.17 - w, 0.17 + w, key);
+  color = base * mix(vec3(0.66, 0.6, 0.74), vec3(1.0), vPart > 0.5 && vPart < 1.5 ? 1.0 : lit);
+  float rim = 1.0 - max(dot(n, view), 0.0);
+  float rw = fwidth(rim) + 1e-3;
+  color += 0.13 * smoothstep(0.62 - rw, 0.62 + rw, rim) * lit;
+#elif defined(CLAY)
+  float wrap = clamp((dot(n, uKey) + 0.45) / 1.45, 0.0, 1.0);
+  float spec = pow(max(dot(n, normalize(uKey + view)), 0.0), 28.0);
+  float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
+  color = base * (mix(vec3(0.42, 0.33, 0.4), vec3(0.62, 0.62, 0.66), sky) + 0.62 * wrap * vec3(1.0, 0.95, 0.86));
+  color += spec * gloss + rim * vec3(0.2, 0.17, 0.22);
+#elif defined(FACET)
+  float grain = (hash(floor(n * 40.0)) - 0.5) * 0.05;
+  color = base * (0.5 + 0.18 * sky + 0.5 * key + grain);
+#else
+  color = base * (0.52 + 0.62 * vLight);
+  float up = vPart > 0.5 && vPart < 1.5 ? 0.12 : 0.0;
+  color += up;
+  color = floor(clamp(color, 0.0, 1.0) * 31.0 + 0.5 + bayer(gl_FragCoord.xy) * 0.9) / 31.0;
+#endif
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}`;
+
+// Shading happens directly in display colour, so skip three's conversion.
+const raw = (hex: string) => {
+  const c = new Color().setStyle(hex, "srgb-linear");
+  return new Vector3(c.r, c.g, c.b);
+};
+
+export function headMaterial(look: Look) {
+  const cap = (s: string) => `c${s[0].toUpperCase()}${s.slice(1)}`;
+  return new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    side: DoubleSide,
+    defines: { [look.shading.toUpperCase()]: 1 },
+    uniforms: {
+      uKey: { value: new Vector3(-0.42, 0.5, 0.85).normalize() },
+      uLook: { value: new Vector2() },
+      ...Object.fromEntries(
+        Object.entries(look.colors).map(([name, hex]) => [cap(name), { value: raw(hex) }]),
+      ),
+    },
+  });
+}
+
+/** Inverted hull: the head again, inflated and seen from the inside. */
+export function outlineMaterial(width: number) {
+  return new ShaderMaterial({
+    side: BackSide,
+    uniforms: { uWidth: { value: width } },
+    vertexShader: /* glsl */ `
+      attribute float part;
+      uniform float uWidth;
+      void main() {
+        float eye = step(0.5, part) * step(part, 1.5);
+        vec3 p = position + normal * uWidth * (1.0 - eye);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `void main() { gl_FragColor = vec4(0.09, 0.07, 0.1, 1.0); }`,
+  });
+}
