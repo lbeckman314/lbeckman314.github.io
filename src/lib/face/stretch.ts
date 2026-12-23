@@ -91,6 +91,9 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
   let nextBlink = 2 + Math.random() * 3;
   const gaze = new Vector2();
   const pointer = new Vector2();
+  // Where the pointer is relative to the head, anywhere on the page.
+  const attention = new Vector2();
+  const lean = new Vector2();
 
   const addPull = (at: Vector3, held: boolean) => {
     const weights = new Float32Array(rest.length / 3);
@@ -199,6 +202,16 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
     }
     if (!drags.size) canvas.dataset.grab = "";
   };
+  const watch = (e: PointerEvent) => {
+    if (e.pointerType === "touch" && !drags.size) return;
+    const box = canvas.getBoundingClientRect();
+    const reach = Math.max(box.height, 300);
+    attention.set(
+      Math.tanh((e.clientX - box.left - box.width / 2) / reach),
+      Math.tanh((box.top + box.height / 2 - e.clientY) / reach),
+    );
+  };
+  const relax = () => attention.set(0, 0);
   const leave = () => {
     if (!drags.size) pointer.set(0, 0);
   };
@@ -224,6 +237,10 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("keydown", key);
   canvas.addEventListener("contextmenu", noMenu);
+  if (look.follow) {
+    addEventListener("pointermove", watch);
+    document.documentElement.addEventListener("pointerleave", relax);
+  }
 
   // -------------------------------------------------------------------- loop
 
@@ -298,10 +315,17 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
     spinPitch *= Math.exp(-3 * dt);
     pitch = Math.max(-1.1, Math.min(1.1, pitch));
     const sway = calm.matches ? 0 : 1;
+    // Hold still while being pulled, and lose interest when facing away.
+    if (look.follow && sway && !drags.size) {
+      const front = Math.max(0, Math.cos(yaw));
+      const ease = 1 - Math.exp(-7 * dt);
+      lean.x += (attention.x * 0.75 * front - lean.x) * ease;
+      lean.y += (-attention.y * 0.5 * front - lean.y) * ease;
+    }
     head.rotation.set(
-      pitch + Math.sin(clock * 0.9) * 0.025 * sway,
-      yaw + Math.sin(clock * 0.6) * 0.06 * sway,
-      Math.sin(clock * 0.75) * 0.02 * sway,
+      pitch + lean.y + Math.sin(clock * 0.9) * 0.025 * sway,
+      yaw + lean.x + Math.sin(clock * 0.6) * 0.06 * sway,
+      Math.sin(clock * 0.75) * 0.02 * sway - lean.x * 0.12,
       "YXZ",
     );
 
@@ -392,6 +416,8 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("keydown", key);
       canvas.removeEventListener("contextmenu", noMenu);
+      removeEventListener("pointermove", watch);
+      document.documentElement.removeEventListener("pointerleave", relax);
       geometry.dispose();
       head.traverse((o) => o instanceof Mesh && (o.material as typeof material).dispose());
       renderer.dispose();

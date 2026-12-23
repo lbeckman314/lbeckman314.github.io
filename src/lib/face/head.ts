@@ -22,6 +22,8 @@ export interface HeadShape {
   soften: number;
   /** Chunky sculpted hair and beard, and a mouth that opens. */
   toy: boolean;
+  /** Toy only: hair swept back and moustache waxed, rather than left natural. */
+  groomed: boolean;
 }
 
 export const LIKENESS: HeadShape = {
@@ -35,6 +37,7 @@ export const LIKENESS: HeadShape = {
   beard: 0,
   soften: 0,
   toy: false,
+  groomed: false,
 };
 
 export const PART = { skin: 0, eye: 1, cap: 2, brim: 3, hair: 4, whisker: 5, mouth: 6 } as const;
@@ -415,7 +418,7 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     }
     const beard = whiskers * (1 - step(0.3, 0.75, lip));
     // Scalp: receding a little at the temples, down to the nape at the back.
-    const hairline = (shape.toy ? 2.7 : 1.9) - 0.085 * v[0] * v[0];
+    const hairline = (shape.groomed ? 2.7 : 1.9) - 0.085 * v[0] * v[0];
     const lowest = mix(1, -5, step(-3.4, -5, v[2]));
     const hair = lofted
       ? step(hairline + 0.4, hairline - 0.4, v[2]) * step(lowest - 0.5, lowest + 0.5, v[1])
@@ -690,27 +693,60 @@ function addHair(out: Sink, shape: HeadShape) {
     };
     addTube(out, PART.hair, cols, rows, at, tone, (t) => {
       const w = width * Math.min(1, 0.3 + t * 3) * Math.sqrt(Math.max(0, 1 - t ** 3.5));
-      return [w, w * 0.42];
+      return [w, w * (shape.toy ? 0.52 : 0.42)];
     });
   };
 
-  const count = 13 + detail * 2;
+  // Toys wear one smooth, folded mass a side, with locks showing below it.
+  const sheet = (side: number) => {
+    addGrid(out, PART.hair, 40 + 30 * detail, 24 + 14 * detail, false, false, (u, t) => {
+      const angle = mix(1.16, Math.PI + 0.12, side > 0 ? u : 1 - u);
+      const lean = mix(0.84, -0.55, step(1, 3, angle));
+      const root = unit([0.2, Math.cos(lean), Math.sin(lean)]);
+      const outward: V3 = [side * Math.sin(angle), 0, Math.cos(angle)];
+      const sideways: V3 = [Math.cos(angle), 0, -side * Math.sin(angle)];
+      const over = Math.min(1, t / 0.56), hang = Math.max(0, (t - 0.56) / 0.44);
+      const d = slerp(root, unit([outward[0], -0.02, outward[2]]), over);
+      const phase = angle * 2.3 + side;
+      const strand = angle * 7.5 + side * 0.8 + 0.5 * Math.sin(t * 5 + angle * 2);
+      const fold = 0.5 + 0.35 * Math.cos(strand * 1.6) + 0.15 * Math.cos(strand * 3.7);
+      const edge = step(1.14, 1.5, angle);
+      let puff = mix(0.35, 2.5, edge) * (0.35 + 0.65 * step(0, 0.4, over)) + 0.8 * Math.sin(over * Math.PI) ** 2 * step(2.4, 1.2, angle);
+      puff -= 0.95 * (1 - fold) * step(0.03, 0.3, t);
+      const y = c[1] + r[1] * d[1], z = c[2] + r[2] * d[2];
+      if (shape.cap) puff *= 1 - 0.95 * step(capLine(z) - 2.4, capLine(z) - 0.4, y);
+      const loose = step(0.3, 0.85, t) * (shape.cap ? hang : 1);
+      const swell = Math.cos(phase + t * 8.5) * 0.75 * loose;
+      const swing = Math.sin(phase + t * 8.5) * 0.9 * loose;
+      const p: V3 = [0, 0, 0];
+      for (let k = 0; k < 3; k++) {
+        p[k] = c[k] + (r[k] + puff) * d[k] + outward[k] * (swell + 1.5 * hang ** 2.5 - 1.1 * hang ** 8) + sideways[k] * swing;
+      }
+      p[1] -= (mix(5.6, 8, step(1.2, 2.2, angle)) + 1.6 * fold) * hang;
+      return { p, aux: [0.5, t, strand * 0.25] };
+    });
+  };
+
+  // Toys get fewer, fatter locks.
+  const chunk = shape.toy ? 1.55 : 1;
+  const count = Math.round((13 + detail * 2) / chunk);
   for (const side of [-1, 1]) {
-    for (let layer = 0; layer < 2; layer++) {
+    for (let layer = 0; layer < (shape.toy ? 1 : 2); layer++) {
       for (let i = 0; i < count; i++) {
         const angle = mix(1.36, Math.PI, (i + spread(0.1, 0.9)) / count);
         lock(
-          side, angle, layer ? spread(1.5, 2.5) : spread(0.6, 1),
-          spread(6.5, 10.5) + (layer ? 0 : 1.2), spread(0.8, 1.35),
+          side, angle, layer ? spread(1.5, 2.5) : spread(0.6, 1) * (shape.toy ? 0.4 : 1),
+          spread(6.5, 10.5) + (layer ? 0 : 1.2), spread(0.8, 1.35) * chunk,
         );
       }
     }
   }
+  if (shape.toy) for (const side of [-1, 1]) sheet(side);
   // Loose strands that fall across the temples.
   if (!shape.cap) {
-    lock(-1, 1.12, 1, 4.5, 0.5);
-    lock(-1, 1.25, 1.6, 7, 0.65);
-    lock(1, 1.27, 1.3, 6, 0.5);
+    lock(-1, 1.12, 1, 4.5, 0.5 * chunk);
+    lock(-1, 1.25, 1.6, 7, 0.65 * chunk);
+    lock(1, 1.27, 1.3, 6, 0.5 * chunk);
   }
 }
 
@@ -786,8 +822,8 @@ function addSweptHair(out: Sink, shape: HeadShape) {
   }
 }
 
-/** Handlebar moustache and a beard that ends in points. */
-function addWhiskers(out: Sink, surface: Surface) {
+/** Moustache, with turned-up tips if waxed, and a beard that ends in points. */
+function addWhiskers(out: Sink, surface: Surface, waxed: boolean) {
   const grinUpper = (p: V3) => {
     // Carried up as a whole, so it keeps its shape.
     const [x, y, z] = grinAt(p[0], p[1], p[2], false);
@@ -801,7 +837,9 @@ function addWhiskers(out: Sink, surface: Surface) {
       seat(1.1, -2.95, 0.4),
       seat(2.5, -3.45, 0.55),
       seat(3.8, -3.75, 0.75),
-      [side * 4.9, -3.05, surface(side * 4.3, -3.3) + 0.8],
+      waxed
+        ? [side * 4.9, -3.05, surface(side * 4.3, -3.3) + 0.8]
+        : seat(4.2, -5.1, 0.6),
     ]);
     addTube(out, PART.whisker, 12, 20, path, 0.3, (t) => [
       mix(0.7, 1.02, step(0, 0.35, t)) * Math.sqrt(Math.max(0, 1 - t ** 2.6)),
@@ -875,9 +913,10 @@ export function buildHead(shape: HeadShape, faceted: boolean) {
   addEar(out, 1, shape);
   addEar(out, -1, shape);
   if (shape.toy) {
-    addSweptHair(out, shape);
+    if (shape.groomed) addSweptHair(out, shape);
+    else addHair(out, shape);
     addMouth(out, surface);
-    if (shape.beard > 0.5) addWhiskers(out, surface);
+    if (shape.beard > 0.5) addWhiskers(out, surface, shape.groomed);
   } else {
     addHair(out, shape);
   }

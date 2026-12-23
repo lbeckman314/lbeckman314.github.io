@@ -2,7 +2,7 @@
 import { Color, ShaderMaterial, BackSide, DoubleSide, Vector2, Vector3 } from "three";
 import { LIKENESS, type HeadShape } from "./head";
 
-export type LookName = "sixty-four" | "papercraft" | "ink" | "clay" | "vinyl";
+export type LookName = "sixty-four" | "papercraft" | "ink" | "clay" | "vinyl" | "vinyl-natural";
 
 export interface Look {
   shape: HeadShape;
@@ -13,6 +13,8 @@ export interface Look {
   /** Size and height in the frame, where the default doesn't fit. */
   scale?: number;
   raise?: number;
+  /** Turn the whole head towards the pointer, not just the eyes. */
+  follow?: boolean;
   /** Spring stiffness and damping: how the face snaps back. */
   spring: [number, number];
   /** Radius, in cm, of what a grab pulls along. */
@@ -67,6 +69,7 @@ export const LOOKS: Record<LookName, Look> = {
   vinyl: {
     shape: {
       ...LIKENESS, subdivide: 2, eyes: 1.5, nose: 0.9, soften: 5, beard: 1, toy: true,
+      groomed: true,
     },
     shading: "vinyl",
     scale: 0.88,
@@ -76,6 +79,19 @@ export const LOOKS: Record<LookName, Look> = {
     colors: {
       skin: "#edbfa2", blush: "#e59483", lip: "#cf8a7c", beard: "#dba548", brow: "#bd8a3f",
       hair: "#d29a3c", tips: "#edc067", cap: "#2b2c31", badge: "#f1eee8", iris: "#5a92dc",
+    },
+  },
+  "vinyl-natural": {
+    shape: { ...LIKENESS, subdivide: 2, eyes: 1.4, nose: 0.95, soften: 3, beard: 1, toy: true },
+    shading: "vinyl",
+    scale: 0.92,
+    raise: 0.9,
+    follow: true,
+    spring: [110, 6],
+    grab: 7,
+    colors: {
+      skin: "#efc2a8", blush: "#e39385", lip: "#cf8a7c", beard: "#b0754a", brow: "#7d5a3f",
+      hair: "#916a49", tips: "#bf9466", cap: "#2b2c31", badge: "#f1eee8", iris: "#7ba0b8",
     },
   },
 };
@@ -188,6 +204,10 @@ void main() {
     base = mix(cSkin, cBlush, clamp(vAux.x, 0.0, 1.0) * 0.6);
     base = mix(base, cLip, edge(vMask.z * LIP));
     base = mix(base, cHair, edge(vAux.y));
+#ifdef VINYL
+    // The raised beard shades the skin beside it.
+    base *= 1.0 - 0.2 * uBeard * smoothstep(0.02, 0.4, vMask.x);
+#endif
     base = mix(base, cBeard, edge(vMask.x) * uBeard);
     base = mix(base, cBrow, edge(vMask.y * 0.85) * 0.85);
 #ifdef VINYL
