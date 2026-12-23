@@ -1,43 +1,28 @@
-// Builds the head as one mesh: a face fitted to ~470 landmarks, lofted back
-// into a skull, plus ears, eyeballs and a cap. Units are centimetres, +z is
-// forward. Colour is left to the shader: vertices only carry a part id and
-// masks (beard, brows, lips...), so every look can share this geometry.
+// Builds the head: a face fitted to ~470 landmarks, lofted back into a skull,
+// plus ears, eyeballs, hair, whiskers, a mouth that opens and a cap. Units are
+// centimetres, +z is forward. Colour is left to the shader: vertices only
+// carry a part id and masks (beard, brows, lips...). Expressions are stored as
+// offsets per vertex, for avatar.ts to mix.
 import { BufferAttribute, BufferGeometry } from "three";
 import data from "./face-data.json";
 
 export interface HeadShape {
-  /** Loop subdivision passes: 0 is chunky, 2 is smooth. */
-  subdivide: number;
-  /** Pushes the face away from the average one. 0 is a straight likeness. */
-  exaggerate: number;
-  eyes: number;
-  nose: number;
-  ears: number;
-  jaw: number;
   /** Cap on or off. Long hair either way. */
   cap: boolean;
   /** 0 is stubble, 1 is a full beard. */
   beard: number;
-  /** Rounds off the face: passes of smoothing over everything but eyes and lips. */
-  soften: number;
-  /** Chunky sculpted hair and beard, and a mouth that opens. */
-  toy: boolean;
-  /** Toy only: hair swept back and moustache waxed, rather than left natural. */
-  groomed: boolean;
 }
 
-export const LIKENESS: HeadShape = {
-  subdivide: 1,
-  exaggerate: 0,
-  eyes: 1,
-  nose: 1,
+/** Proportions, relative to the fitted landmarks. */
+const FORM = {
+  /** Loop subdivision passes. */
+  subdivide: 2,
+  eyes: 1.4,
+  nose: 0.95,
   ears: 0.88,
   jaw: 1.15,
-  cap: false,
-  beard: 0,
-  soften: 0,
-  toy: false,
-  groomed: false,
+  /** Passes of smoothing over everything but eyes and lips. */
+  soften: 3,
 };
 
 export const PART = { skin: 0, eye: 1, cap: 2, brim: 3, hair: 4, whisker: 5, mouth: 6 } as const;
@@ -223,73 +208,80 @@ interface Sink {
   part: number[];
   mask: number[]; // beard, brow, lip, mouth line
   aux: number[]; // meaning depends on part, see shader
+  /** Upper lid down on to the lower one, and lower lid up to the upper. */
   blink: number[];
-  grin: number[];
+  squint: number[];
+  /** Jaw dropping. */
+  open: number[];
+  /** How much a spot follows the corner of the mouth, and the lips' width. */
+  lips: number[];
   tongue: number[];
   index: number[];
 }
 
-/** Where the lips meet, and how far a grin moves any point of the head. */
+/** Where the lips meet, and how the mouth carries any point of the head. */
 const MOUTH_Y = -4.05;
-function grinAt(x: number, y: number, z: number, lower: boolean): V3 {
-  if (z < 0) return [0, 0, 0];
+interface Mouth {
+  open: V3;
+  corner: number;
+  width: number;
+}
+const STILL: Mouth = { open: [0, 0, 0], corner: 0, width: 0 };
+function mouthAt(x: number, y: number, z: number, lower: boolean): Mouth {
+  if (z < 0) return STILL;
   const ax = Math.abs(x);
   const middle = Math.max(0, 1 - (ax / 3.4) ** 2);
-  const corner = Math.exp(-(((ax - 3.2) / 1.5) ** 2) - ((y - MOUTH_Y) / 1.7) ** 2);
-  const lift = 0.75 * corner;
-  const open = lower
+  const drop = lower
     ? -1.55 * middle * mix(0.55, 1, Math.exp(-(((y - MOUTH_Y) / 2.5) ** 2)))
     : 0.4 * middle * Math.exp(-(((y - MOUTH_Y) / 1.2) ** 2));
-  return [Math.sign(x) * 0.5 * corner, lift + open, -0.25 * corner];
+  return {
+    open: [0, drop, 0],
+    corner: Math.exp(-(((ax - 3.2) / 1.5) ** 2) - ((y - MOUTH_Y) / 1.7) ** 2),
+    width: Math.exp(-((ax / 4.2) ** 4) - ((y - MOUTH_Y) / 1.6) ** 2),
+  };
 }
 
 type Surface = (x: number, y: number) => number;
 
 function addFace(out: Sink, shape: HeadShape): Surface {
-  // x y z | average x y z | blink x y z | brow lip line lofted lash
+  // x y z | average x y z | blink x y z | brow lip line lofted lash | squint x y z
+  // | open x y z, corner, width
   let verts: number[][] = [];
-  let tris = [...data.index];
-  if (shape.toy) {
-    // Cut the mouth open along the line where the lips meet.
-    const inner = new Set(MOUTH_LINE);
-    tris = tris.filter((_, i) => {
-      const f = i - (i % 3);
-      return ![0, 1, 2].every((k) => inner.has(data.index[f + k]));
-    });
-  }
+  // Cut the mouth open along the line where the lips meet.
+  const inner = new Set(MOUTH_LINE);
+  let tris = data.index.filter((_, i) => {
+    const f = i - (i % 3);
+    return ![0, 1, 2].every((k) => inner.has(data.index[f + k]));
+  });
   const n = data.position.length / 3;
   const brows = new Map(BROWS.map((id, i) => [id, i % 10 < 5 ? 0.7 : 1]));
   const lips = new Map(LIPS.map((id, i) => [id, i < 20 ? 0.3 : 1]));
-  const line = new Set(MOUTH_LINE);
   for (let i = 0; i < n; i++) {
     const p = data.position.slice(i * 3, i * 3 + 3);
     const a = data.average.slice(i * 3, i * 3 + 3);
-    const v = p.map((x, k) => x + (x - a[k]) * shape.exaggerate);
     verts.push([
-      ...v, ...a, 0, 0, 0,
-      brows.get(i) ?? 0, lips.get(i) ?? 0, +line.has(i), 0, 0,
+      ...p, ...a, 0, 0, 0,
+      brows.get(i) ?? 0, lips.get(i) ?? 0, +inner.has(i), 0, 0, 0, 0, 0,
     ]);
   }
 
-  if (shape.soften) {
-    const fixed = new Set([...LIDS.flat(2), ...EYE_CORNERS.flat(), ...OVAL, ...MOUTH_LINE]);
-    const near = verts.map(() => new Set<number>());
-    for (let i = 0; i < tris.length; i += 3) {
+  const fixed = new Set([...LIDS.flat(2), ...EYE_CORNERS.flat(), ...OVAL, ...MOUTH_LINE]);
+  const near = verts.map(() => new Set<number>());
+  for (let i = 0; i < tris.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      near[tris[i + k]].add(tris[i + ((k + 1) % 3)]).add(tris[i + ((k + 2) % 3)]);
+    }
+  }
+  for (let pass = 0; pass < FORM.soften; pass++) {
+    const before = verts.map((v) => v.slice(0, 3));
+    verts.forEach((v, i) => {
+      if (fixed.has(i) || !near[i].size) return;
       for (let k = 0; k < 3; k++) {
-        near[tris[i + k]].add(tris[i + ((k + 1) % 3)]).add(tris[i + ((k + 2) % 3)]);
+        let sum = 0;
+        for (const j of near[i]) sum += before[j][k];
+        v[k] = mix(v[k], sum / near[i].size, 0.5);
       }
-    }
-    for (let pass = 0; pass < shape.soften; pass++) {
-      const before = verts.map((v) => v.slice(0, 3));
-      verts.forEach((v, i) => {
-        if (fixed.has(i) || !near[i].size) return;
-        for (let k = 0; k < 3; k++) {
-          let sum = 0;
-          for (const j of near[i]) sum += before[j][k];
-          v[k] = mix(v[k], sum / near[i].size, 0.5);
-        }
-      });
-    }
+    });
   }
 
   // Big nose, square jaw, wide eyes: local scaling around each feature.
@@ -301,9 +293,9 @@ function addFace(out: Sink, shape: HeadShape): Surface {
       for (let k = 0; k < 3; k++) v[k] += (v[k] - c[k]) * (s[k] - 1) * w;
     }
   };
-  const nose = shape.nose;
+  const nose = FORM.nose;
   swell([0, -0.6, 4.6], 3, [nose, mix(1, nose, 0.7), mix(1, nose, 1.2)]);
-  for (const v of verts) v[0] *= 1 + (shape.jaw - 1) * step(0.5, -7, v[1]);
+  for (const v of verts) v[0] *= 1 + (FORM.jaw - 1) * step(0.5, -7, v[1]);
   // Lift the corners of the mouth a touch.
   for (const corner of [61, 291]) {
     const m = [...verts[corner]];
@@ -318,7 +310,7 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2] as V3;
   });
   for (const c of eyes) {
-    swell(c, 2.4, [mix(1, shape.eyes, 0.7), shape.eyes * 1.12, 1]);
+    swell(c, 2.4, [mix(1, FORM.eyes, 0.7), FORM.eyes * 1.12, 1]);
   }
 
   // Eyeballs sit just behind the lids.
@@ -326,7 +318,7 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     const width = Math.hypot(...[0, 1, 2].map((k) => verts[a][k] - verts[b][k]));
     const r = width * 0.54;
     const c: V3 = [eyes[side][0], eyes[side][1], verts[a][2] * 0.5 + verts[b][2] * 0.5 - r * 0.62];
-    addEye(out, c, r, shape.subdivide);
+    addEye(out, c, r, FORM.subdivide);
     const [upper, lower, crease] = LIDS[side];
     const seat = (i: number) => {
       // Keep the lids resting on the ball rather than cutting through it.
@@ -343,6 +335,7 @@ function addFace(out: Sink, shape: HeadShape): Surface {
         u[6 + k] = d;
         u[13] = 1;
         verts[crease[i]][6 + k] = d * 0.35;
+        l[14 + k] = u[k] - l[k] + (k === 2 ? 0.12 : 0);
       }
     });
   });
@@ -376,7 +369,7 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     // Tuck the scalp in under the cap.
     const under = shape.cap ? step(capLine(p[2]) - 0.5, capLine(p[2]) + 1, p[1]) : 0;
     for (let k = 0; k < 3; k++) p[k] = mix(p[k], c[k], 0.05 * under * blend);
-    verts.push([...p, ...p, 0, 0, 0, 0, 0, 0, 1, 0]);
+    verts.push([...p, ...p, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
     return verts.length - 1;
   };
   for (let ring = 1; ring < RINGS; ring++) {
@@ -397,18 +390,19 @@ function addFace(out: Sink, shape: HeadShape): Surface {
 
   for (const [i, v] of verts.entries()) {
     const lower = lowerLip.has(i) || (v[1] < MOUTH_Y - 0.25 && !lips.has(i));
-    v.push(...(shape.toy ? grinAt(v[0], v[1], v[2], lower) : [0, 0, 0]));
+    const { open, corner, width } = mouthAt(v[0], v[1], v[2], lower);
+    v.push(...open, corner, width);
   }
-  for (let i = 0; i < shape.subdivide; i++) ({ verts, tris } = loop(verts, tris));
+  for (let i = 0; i < FORM.subdivide; i++) ({ verts, tris } = loop(verts, tris));
 
   // Give beard, brows and hair some thickness.
   const normals = vertexNormals(verts, tris);
   const base = out.pos.length / 3;
   verts.forEach((v, i) => {
-    const [, , , ax, ay, az, bx, by, bz, brow, lip, ln, loft, lash, gx, gy, gz] = v;
+    const [, , , ax, ay, az, bx, by, bz, brow, lip, ln, loft, lash, sx, sy, sz, ox, oy, oz, corner, width] = v;
     const lofted = loft > 0.5;
     let whiskers = beardAt(ax, ay, az, lofted, shape.beard);
-    if (shape.toy && shape.beard > 0.5 && !lofted) {
+    if (shape.beard > 0.5 && !lofted) {
       // Bare skin around the lower lip, split by a soul patch.
       const patch = (ax / 2.7) ** 2 + ((ay + 4.7) / 1.45) ** 2;
       const soul = step(1, 0.6, Math.abs(ax)) * step(-5.2, -5.6, ay);
@@ -418,13 +412,12 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     }
     const beard = whiskers * (1 - step(0.3, 0.75, lip));
     // Scalp: receding a little at the temples, down to the nape at the back.
-    const hairline = (shape.groomed ? 2.7 : 1.9) - 0.085 * v[0] * v[0];
+    const hairline = 1.9 - 0.085 * v[0] * v[0];
     const lowest = mix(1, -5, step(-3.4, -5, v[2]));
     const hair = lofted
       ? step(hairline + 0.4, hairline - 0.4, v[2]) * step(lowest - 0.5, lowest + 0.5, v[1])
       : 0;
-    const wave = 0.5 + 0.5 * Math.sin(v[0] * 2.7 + v[1] * 1.3) * Math.sin(v[1] * 2.1 + v[2] * 2.3);
-    const grow = beard * mix(0.05, 0.75 + (shape.toy ? 0 : 0.3 * wave), shape.beard) + brow * 0.12 + hair * 0.35;
+    const grow = beard * mix(0.05, 0.75, shape.beard) + brow * 0.12 + hair * 0.35;
     out.pos.push(
       v[0] + normals[i * 3] * grow,
       v[1] + normals[i * 3 + 1] * grow,
@@ -437,7 +430,9 @@ function addFace(out: Sink, shape: HeadShape): Surface {
     const tipOfNose = Math.exp(-((ax / 1.6) ** 2) - ((ay + 1) / 1.3) ** 2);
     out.aux.push(lofted ? 0 : Math.max(cheek * 0.8, tipOfNose), hair, lash);
     out.blink.push(bx, by, bz);
-    out.grin.push(gx, gy, gz);
+    out.squint.push(sx, sy, sz);
+    out.open.push(ox, oy, oz);
+    out.lips.push(corner, width);
     out.tongue.push(0, 0, 0);
   });
   for (const i of tris) out.index.push(base + i);
@@ -476,7 +471,7 @@ function addGrid(
   wrap: boolean,
   flip: boolean,
   at: (u: number, v: number) => { p: V3; aux?: V3; tongue?: V3 },
-  morph?: (p: V3) => V3,
+  morph?: (p: V3) => Mouth,
 ) {
   const base = out.pos.length / 3;
   const across = wrap ? cols : cols + 1;
@@ -488,7 +483,10 @@ function addGrid(
       out.mask.push(0, 0, 0, 0);
       out.aux.push(...(aux ?? [0, 0, 0]));
       out.blink.push(0, 0, 0);
-      out.grin.push(...(morph?.(p) ?? [0, 0, 0]));
+      const { open, corner, width } = morph?.(p) ?? STILL;
+      out.squint.push(0, 0, 0);
+      out.open.push(...open);
+      out.lips.push(corner, width);
       out.tongue.push(...(tongue ?? [0, 0, 0]));
     }
   }
@@ -513,7 +511,7 @@ function addTube(
   at: (t: number) => V3,
   tone: number,
   size: (t: number) => [number, number],
-  morph?: (p: V3) => V3,
+  morph?: (p: V3) => Mouth,
 ) {
   const { c, r } = SKULL;
   addGrid(out, part, cols, rows, true, false, (u, t) => {
@@ -542,9 +540,9 @@ function addEye(out: Sink, c: V3, r: number, detail: number) {
   });
 }
 
-function addEar(out: Sink, side: number, shape: HeadShape) {
-  const s = shape.ears;
-  const detail = shape.subdivide;
+function addEar(out: Sink, side: number) {
+  const s = FORM.ears;
+  const detail = FORM.subdivide;
   addGrid(out, PART.skin, 10 + detail * 6, 8 + detail * 4, true, side < 0, (u, v) => {
     const a = u * Math.PI * 2;
     const b = v * Math.PI;
@@ -570,10 +568,10 @@ function addEar(out: Sink, side: number, shape: HeadShape) {
   });
 }
 
-function addCap(out: Sink, shape: HeadShape) {
+function addCap(out: Sink) {
   const c: V3 = [0, 2.9, -4.2];
   const r: V3 = [8.45, 10.7, 10.5];
-  const detail = shape.subdivide;
+  const detail = FORM.subdivide;
   // Walk down from the button until reaching the slanted edge of the cap.
   const edgeAngle = (a: number) => {
     let lo = 0.3;
@@ -649,12 +647,15 @@ function randomizer(seed: number) {
   };
 }
 
+/** How fat the locks are. */
+const CHUNK = 1.55;
+
 /** Long wavy hair: tapered locks combed from an off-centre parting. */
 function addHair(out: Sink, shape: HeadShape) {
   const random = randomizer(7);
   const spread = (a: number, b: number) => mix(a, b, random());
   const { c, r } = SKULL;
-  const detail = shape.subdivide;
+  const detail = FORM.subdivide;
   const rows = 11 + detail * 6;
   const cols = 5 + detail * 2;
 
@@ -693,11 +694,11 @@ function addHair(out: Sink, shape: HeadShape) {
     };
     addTube(out, PART.hair, cols, rows, at, tone, (t) => {
       const w = width * Math.min(1, 0.3 + t * 3) * Math.sqrt(Math.max(0, 1 - t ** 3.5));
-      return [w, w * (shape.toy ? 0.52 : 0.42)];
+      return [w, w * 0.52];
     });
   };
 
-  // Toys wear one smooth, folded mass a side, with locks showing below it.
+  // One smooth, folded mass a side, with locks showing below it.
   const sheet = (side: number) => {
     addGrid(out, PART.hair, 40 + 30 * detail, 24 + 14 * detail, false, false, (u, t) => {
       const angle = mix(1.16, Math.PI + 0.12, side > 0 ? u : 1 - u);
@@ -727,30 +728,23 @@ function addHair(out: Sink, shape: HeadShape) {
     });
   };
 
-  // Toys get fewer, fatter locks.
-  const chunk = shape.toy ? 1.55 : 1;
-  const count = Math.round((13 + detail * 2) / chunk);
+  const count = 11;
   for (const side of [-1, 1]) {
-    for (let layer = 0; layer < (shape.toy ? 1 : 2); layer++) {
-      for (let i = 0; i < count; i++) {
-        const angle = mix(1.36, Math.PI, (i + spread(0.1, 0.9)) / count);
-        lock(
-          side, angle, layer ? spread(1.5, 2.5) : spread(0.6, 1) * (shape.toy ? 0.4 : 1),
-          spread(6.5, 10.5) + (layer ? 0 : 1.2), spread(0.8, 1.35) * chunk,
-        );
-      }
+    for (let i = 0; i < count; i++) {
+      const angle = mix(1.36, Math.PI, (i + spread(0.1, 0.9)) / count);
+      lock(side, angle, spread(0.6, 1) * 0.4, spread(6.5, 10.5) + 1.2, spread(0.8, 1.35) * CHUNK);
     }
   }
-  if (shape.toy) for (const side of [-1, 1]) sheet(side);
+  for (const side of [-1, 1]) sheet(side);
   // Loose strands that fall across the temples.
   if (!shape.cap) {
-    lock(-1, 1.12, 1, 4.5, 0.5 * chunk);
-    lock(-1, 1.25, 1.6, 7, 0.65 * chunk);
-    lock(1, 1.27, 1.3, 6, 0.5 * chunk);
+    lock(-1, 1.12, 1, 4.5, 0.5 * CHUNK);
+    lock(-1, 1.25, 1.6, 7, 0.65 * CHUNK);
+    lock(1, 1.27, 1.3, 6, 0.5 * CHUNK);
   }
 }
 
-// ------------------------------------------------------------------------ toy
+// ------------------------------------------------------------ whiskers, mouth
 
 /** Smooth curve through a few points. */
 function curve(points: V3[]) {
@@ -768,68 +762,14 @@ function curve(points: V3[]) {
   };
 }
 
-/** Swept back off the forehead, then long and straight past the jaw. */
-function addSweptHair(out: Sink, shape: HeadShape) {
-  const random = randomizer(11);
-  const spread = (a: number, b: number) => mix(a, b, random());
-  const { c, r } = SKULL;
-  const on = (d: V3, lift: number): V3 => [0, 1, 2].map((k) => c[k] + (r[k] + lift) * d[k]) as V3;
-
-  // Long lengths first, hanging from just above the ears round to the back.
-  for (const side of [-1, 1]) {
-    const count = 11;
-    for (let i = 0; i < count; i++) {
-      const k = i / (count - 1);
-      const a = mix(1.42, 3.05, k);
-      const out2: V3 = [side * Math.sin(a), 0, Math.cos(a)];
-      const lift = spread(0.5, 1.1);
-      const top = on(unit([out2[0], 0.5, out2[2]]), shape.cap ? 0 : lift * 0.7);
-      const ear = on(unit([out2[0], 0.02, out2[2]]), lift + 0.2);
-      const bottom = mix(-12.6, -11, k) + spread(-1.5, 1.1);
-      const sway = spread(-0.35, 0.35);
-      const wave = spread(0.25, 0.6) * (random() < 0.5 ? -1 : 1);
-      const path = curve([
-        top,
-        ear,
-        [ear[0] + out2[0] * (0.7 + wave), mix(ear[1], bottom, 0.36), ear[2] + out2[2] * (0.7 + wave) + sway],
-        [ear[0] + out2[0] * (0.7 - wave), mix(ear[1], bottom, 0.7), ear[2] + out2[2] * (0.5 - wave) + sway * 2],
-        [ear[0] + out2[0] * (0.2 + wave * 1.6), bottom, ear[2] + out2[2] * wave * 1.6 + sway * 3],
-      ]);
-      const w = spread(1.55, 2.15);
-      addTube(out, PART.hair, 10, 22, path, random(), (t) => [
-        w * Math.min(1, 0.6 + t) * Math.max(0, 1 - t ** 3.6),
-        w * 0.55 * Math.max(0, 1 - t ** 4),
-      ]);
-    }
-  }
-  if (shape.cap) return;
-
-  // Then chunky locks from the hairline, back over the crown.
-  const count = 15;
-  for (let i = 0; i < count; i++) {
-    const x = (i / (count - 1)) * 2 - 1;
-    const ax = Math.abs(x);
-    const root = unit([x * 1.02, mix(0.86, 0.3, ax ** 1.7), mix(0.7, 0.34, ax ** 2)]);
-    const end = unit([x * 0.95, mix(0.42, 0.02, ax), -0.75]);
-    const lift = spread(0.9, 1.35) + 0.5 * (1 - ax);
-    const path = (t: number) =>
-      on(slerp(root, end, t), lift * (0.15 + 0.85 * Math.sin(Math.min(1, t * 2.4) * 1.5708)));
-    const w = mix(1.3, 1.15, ax);
-    addTube(out, PART.hair, 10, 18, path, random(), (t) => [
-      w * Math.min(1, 0.55 + t * 2.2) * Math.sqrt(Math.max(0, 1 - t ** 8)),
-      w * 0.6 * Math.min(1, 0.45 + t * 4) * Math.sqrt(Math.max(0, 1 - t ** 8)),
-    ]);
-  }
-}
-
-/** Moustache, with turned-up tips if waxed, and a beard that ends in points. */
-function addWhiskers(out: Sink, surface: Surface, waxed: boolean) {
-  const grinUpper = (p: V3) => {
-    // Carried up as a whole, so it keeps its shape.
-    const [x, y, z] = grinAt(p[0], p[1], p[2], false);
-    return [x * 0.6, mix(0.35, y, 0.35), z] as V3;
+/** Moustache, and a beard that ends in points. */
+function addWhiskers(out: Sink, surface: Surface) {
+  // The moustache is carried as a whole, so it keeps its shape.
+  const upper = (p: V3): Mouth => {
+    const { corner, width } = mouthAt(p[0], p[1], p[2], false);
+    return { open: [0, 0.3, 0], corner: corner * 0.8, width: width * 0.3 };
   };
-  const grinLower = (p: V3) => grinAt(p[0], Math.min(p[1], -6.5), p[2], true);
+  const lower = (p: V3) => mouthAt(p[0], Math.min(p[1], -6.5), p[2], true);
   for (const side of [-1, 1]) {
     const seat = (x: number, y: number, lift: number): V3 => [side * x, y, surface(side * x, y) + lift];
     const path = curve([
@@ -837,14 +777,12 @@ function addWhiskers(out: Sink, surface: Surface, waxed: boolean) {
       seat(1.1, -2.95, 0.4),
       seat(2.5, -3.45, 0.55),
       seat(3.8, -3.75, 0.75),
-      waxed
-        ? [side * 4.9, -3.05, surface(side * 4.3, -3.3) + 0.8]
-        : seat(4.2, -5.1, 0.6),
+      seat(4.2, -5.1, 0.6),
     ]);
     addTube(out, PART.whisker, 12, 20, path, 0.3, (t) => [
       mix(0.7, 1.02, step(0, 0.35, t)) * Math.sqrt(Math.max(0, 1 - t ** 2.6)),
       0.68 * Math.sqrt(Math.max(0, 1 - t ** 3)),
-    ], grinUpper);
+    ], upper);
   }
   const random = randomizer(5);
   for (let row = 0; row < 2; row++) {
@@ -869,7 +807,7 @@ function addWhiskers(out: Sink, surface: Surface, waxed: boolean) {
       addTube(out, PART.whisker, 10, 14, path, random(), (t) => [
         w * Math.min(1, 0.6 + t * 1.6) * Math.max(0, 1 - t ** 2.2),
         w * 0.62 * Math.max(0, 1 - t ** 2.4),
-      ], grinLower);
+      ], lower);
     }
   }
 }
@@ -907,49 +845,40 @@ function addMouth(out: Sink, surface: Surface) {
   });
 }
 
-export function buildHead(shape: HeadShape, faceted: boolean) {
-  const out: Sink = { pos: [], part: [], mask: [], aux: [], blink: [], grin: [], tongue: [], index: [] };
-  const surface = addFace(out, shape);
-  addEar(out, 1, shape);
-  addEar(out, -1, shape);
-  if (shape.toy) {
-    if (shape.groomed) addSweptHair(out, shape);
-    else addHair(out, shape);
-    addMouth(out, surface);
-    if (shape.beard > 0.5) addWhiskers(out, surface, shape.groomed);
-  } else {
-    addHair(out, shape);
-  }
-  if (shape.cap) addCap(out, shape);
+const ATTRIBUTES = {
+  pos: ["position", 3], part: ["part", 1], mask: ["mask", 4], aux: ["aux", 3],
+} as const;
+const EXPRESSIVE = ["blink", "squint", "open", "lips", "tongue"] as const;
 
-  let geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(out.pos), 3));
-  geometry.setAttribute("part", new BufferAttribute(new Float32Array(out.part), 1));
-  geometry.setAttribute("mask", new BufferAttribute(new Float32Array(out.mask), 4));
-  geometry.setAttribute("aux", new BufferAttribute(new Float32Array(out.aux), 3));
-  geometry.setAttribute("blink", new BufferAttribute(new Float32Array(out.blink), 3));
-  if (shape.toy) {
-    geometry.setAttribute("grin", new BufferAttribute(new Float32Array(out.grin), 3));
-    geometry.setAttribute("tongue", new BufferAttribute(new Float32Array(out.tongue), 3));
-  }
-  geometry.setIndex(out.index);
+/** Offsets the expressions are mixed from, one entry per vertex. */
+export type Morphs = Record<(typeof EXPRESSIVE)[number], Float32Array>;
 
-  if (faceted) {
-    // One flat colour per triangle. Eyes and the cap badge stay per-pixel.
-    geometry = geometry.toNonIndexed();
-    const part = geometry.getAttribute("part");
-    for (const name of ["mask", "aux"]) {
-      const attr = geometry.getAttribute(name);
-      for (let i = 0; i < attr.count; i += 3) {
-        if (part.getX(i) !== PART.skin && part.getX(i) !== PART.hair) continue;
-        for (let k = 0; k < attr.itemSize; k++) {
-          const mean =
-            (attr.getComponent(i, k) + attr.getComponent(i + 1, k) + attr.getComponent(i + 2, k)) / 3;
-          for (let j = 0; j < 3; j++) attr.setComponent(i + j, k, mean);
-        }
-      }
+/** `face` moves with expressions; `rest` (hair and cap) never changes shape. */
+export function buildHead(shape: HeadShape) {
+  const sink = (): Sink => ({
+    pos: [], part: [], mask: [], aux: [], blink: [], squint: [], open: [], lips: [], tongue: [], index: [],
+  });
+  const geometry = (from: Sink) => {
+    const g = new BufferGeometry();
+    for (const key of ["pos", "part", "mask", "aux"] as const) {
+      const [name, size] = ATTRIBUTES[key];
+      g.setAttribute(name, new BufferAttribute(new Float32Array(from[key]), size));
     }
-  }
-  geometry.computeVertexNormals();
-  return geometry;
+    g.setIndex(from.index);
+    g.computeVertexNormals();
+    return g;
+  };
+  const face = sink();
+  const surface = addFace(face, shape);
+  addMouth(face, surface);
+  if (shape.beard > 0.5) addWhiskers(face, surface);
+  const rest = sink();
+  addEar(rest, 1);
+  addEar(rest, -1);
+  addHair(rest, shape);
+  if (shape.cap) addCap(rest);
+  const morphs = Object.fromEntries(
+    EXPRESSIVE.map((k) => [k, new Float32Array(face[k])]),
+  ) as Morphs;
+  return { face: geometry(face), rest: geometry(rest), morphs };
 }

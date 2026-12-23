@@ -1,0 +1,148 @@
+---
+// A 3D head with expressions, that turns to follow the pointer.
+import { EXPRESSION_NAMES } from "@lib/face/expressions";
+
+interface Props {
+  alt: string;
+  height?: string;
+}
+
+const { alt, height = "460px" } = Astro.props;
+---
+
+<div class="face-avatar" style={`--fa-height: ${height}`}>
+  <canvas
+    tabindex="0"
+    role="img"
+    aria-label={`${alt}. Tap or press Enter for the next expression; arrow keys turn it.`}
+  ></canvas>
+  <div class="face-avatar-bar" role="group" aria-label="Expression">
+    {
+      EXPRESSION_NAMES.map((name) => (
+        <button
+          type="button"
+          data-expression={name}
+          aria-pressed={name === "neutral" ? "true" : "false"}
+        >
+          {name[0].toUpperCase() + name.slice(1)}
+        </button>
+      ))
+    }
+  </div>
+  <div class="face-avatar-bar" role="group" aria-label="Style">
+    <button type="button" data-cap aria-pressed="false">Cap</button>
+    <button type="button" data-beard aria-pressed="true">Full beard</button>
+  </div>
+</div>
+
+<script>
+  import type { Avatar } from "@lib/face/avatar";
+  import type { Expression } from "@lib/face/expressions";
+
+  function init(root: HTMLElement) {
+    if (root.dataset.ready) return;
+    root.dataset.ready = "true";
+    const canvas = root.querySelector("canvas")!;
+    const cap = root.querySelector<HTMLButtonElement>("[data-cap]")!;
+    const beard = root.querySelector<HTMLButtonElement>("[data-beard]")!;
+    const moods = [
+      ...root.querySelectorAll<HTMLButtonElement>("[data-expression]"),
+    ];
+    const show = (name: string) => {
+      for (const b of moods)
+        b.setAttribute("aria-pressed", String(b.dataset.expression === name));
+    };
+    const pressed = (b: HTMLButtonElement) =>
+      b.getAttribute("aria-pressed") === "true";
+    let face: Avatar | undefined;
+    let gone = false;
+
+    // Three.js only loads once the head is about to scroll into view.
+    const near = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        const { createAvatar } = await import("@lib/face/avatar");
+        if (gone) return;
+        face = createAvatar(canvas, show);
+        // Catch up with anything pressed while it loaded.
+        face.setStyle({ cap: pressed(cap), beard: pressed(beard) ? 1 : 0 });
+        face.express(moods.find(pressed)?.dataset.expression as Expression);
+      },
+      { rootMargin: "200px" },
+    );
+    near.observe(root);
+
+    for (const button of moods) {
+      button.addEventListener("click", () => {
+        const name = button.dataset.expression as Expression;
+        show(name);
+        face?.express(name);
+      });
+    }
+    for (const button of [cap, beard]) {
+      button.addEventListener("click", () => {
+        const on = !pressed(button);
+        button.setAttribute("aria-pressed", String(on));
+        face?.setStyle(button === cap ? { cap: on } : { beard: on ? 1 : 0 });
+      });
+    }
+
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        gone = true;
+        near.disconnect();
+        face?.destroy();
+      },
+      { once: true },
+    );
+  }
+
+  const initAll = () =>
+    document.querySelectorAll<HTMLElement>(".face-avatar").forEach(init);
+  document.addEventListener("astro:page-load", initAll);
+  initAll();
+</script>
+
+<style is:global>
+  .face-avatar {
+    margin: 24px 0;
+    padding-bottom: 12px;
+    border-radius: 12px;
+    background: #2f6f73;
+    overflow: hidden;
+  }
+  .face-avatar canvas {
+    display: block;
+    width: 100%;
+    height: var(--fa-height);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  .face-avatar canvas:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: -5px;
+  }
+  .face-avatar-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 12px;
+  }
+  .face-avatar-bar button {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 20px;
+    background: #1c4a4d;
+    color: #fff;
+    font-size: calc(14px * var(--fsm));
+    cursor: pointer;
+  }
+  .face-avatar-bar button[aria-pressed="true"] {
+    background: #fff;
+    color: #1c4a4d;
+  }
+</style>
