@@ -14,20 +14,24 @@ export interface HeadShape {
   nose: number;
   ears: number;
   jaw: number;
-  cap: number;
+  /** Cap on or off. Long hair either way. */
+  cap: boolean;
+  /** 0 is stubble, 1 is a full beard. */
+  beard: number;
 }
 
 export const LIKENESS: HeadShape = {
   subdivide: 1,
   exaggerate: 0,
-  eyes: 1.12,
+  eyes: 1,
   nose: 1,
-  ears: 1,
-  jaw: 1,
-  cap: 1,
+  ears: 0.88,
+  jaw: 1.15,
+  cap: false,
+  beard: 0,
 };
 
-export const PART = { skin: 0, eye: 1, cap: 2, brim: 3 } as const;
+export const PART = { skin: 0, eye: 1, cap: 2, brim: 3, hair: 4 } as const;
 
 type V3 = [number, number, number];
 
@@ -72,7 +76,7 @@ const MOUTH_LINE = [
   402, 318, 324,
 ];
 
-const SKULL = { c: [0, 2.6, -4.3] as V3, r: [7.5, 8.6, 9.2] as V3 };
+const SKULL = { c: [0, 2.6, -4.3] as V3, r: [7.5, 9.9, 9.2] as V3 };
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -163,28 +167,36 @@ function loop(verts: number[][], tris: number[]) {
 
 // ---------------------------------------------------------------------- masks
 
-const BEARD_EDGE = [
-  [0, -2.5],
-  [1.8, -2.75],
-  [3, -3.5],
-  [4.4, -4.5],
-  [5.8, -3.6],
-  [6.8, -1.2],
-  [7.4, 2.5],
-  [9, 4],
+type Curve = [number, number][];
+// Upper edge of the beard from the middle outwards, on the average face.
+const STUBBLE_EDGE: Curve = [
+  [0, -7.3], [2, -7.2], [3.8, -6.6], [5, -5], [6.2, -2.6], [7, 0.4], [9, 3],
 ];
+const FULL_EDGE: Curve = [
+  [0, -2.5], [1.8, -2.75], [3, -3.5], [4.4, -4.5], [5.8, -3.2], [6.8, -0.8], [7.4, 2.5], [9, 4],
+];
+const along = (curve: Curve, x: number) => {
+  let i = 0;
+  while (i < curve.length - 2 && x > curve[i + 1][0]) i++;
+  const [x0, y0] = curve[i];
+  const [x1, y1] = curve[i + 1];
+  return mix(y0, y1, clamp((x - x0) / (x1 - x0)));
+};
 
 /** How bearded a spot is, by its place on the average face. */
-function beardAt(x: number, y: number, z: number, lofted: boolean) {
+function beardAt(x: number, y: number, z: number, lofted: boolean, full: number) {
   const ax = Math.abs(x);
-  let i = 0;
-  while (i < BEARD_EDGE.length - 2 && ax > BEARD_EDGE[i + 1][0]) i++;
-  const [x0, y0] = BEARD_EDGE[i];
-  const [x1, y1] = BEARD_EDGE[i + 1];
-  const edge = mix(y0, y1, clamp((ax - x0) / (x1 - x0)));
-  let d = step(edge + 0.45, edge - 0.45, y);
-  // Thin patches either side of the soul patch.
-  d *= 1 - 0.35 * Math.exp(-(((ax - 1.9) / 0.8) ** 2) - ((y + 5.9) / 0.6) ** 2);
+  const under = (curve: Curve, soft: number) => {
+    const e = along(curve, ax);
+    return step(e + soft, e - soft, y);
+  };
+  // A moustache that droops past the corners of the mouth, and a soul patch.
+  const lineY = -3.05 - 0.1 * ax * ax;
+  const moustache =
+    Math.exp(-(((y - lineY) / 0.52) ** 2)) * step(3.5, 2.5, ax) * mix(0.75, 1, step(0, 0.7, ax));
+  const soul = Math.exp(-((ax / 0.8) ** 2) - ((y + 5.9) / 0.65) ** 2);
+  const stubble = Math.max(under(STUBBLE_EDGE, 0.9), moustache, soul * 0.45);
+  let d = mix(stubble, under(FULL_EDGE, 0.45), full);
   if (lofted) d *= step(-4.4, -2.2, z);
   return d;
 }
@@ -201,11 +213,11 @@ interface Sink {
 }
 
 function addFace(out: Sink, shape: HeadShape) {
-  // x y z | average x y z | blink x y z | brow lip line lofted
+  // x y z | average x y z | blink x y z | brow lip line lofted lash
   let verts: number[][] = [];
   let tris = [...data.index];
   const n = data.position.length / 3;
-  const brows = new Set(BROWS);
+  const brows = new Map(BROWS.map((id, i) => [id, i % 10 < 5 ? 0.7 : 1]));
   const lips = new Map(LIPS.map((id, i) => [id, i < 20 ? 0.3 : 1]));
   const line = new Set(MOUTH_LINE);
   for (let i = 0; i < n; i++) {
@@ -214,7 +226,7 @@ function addFace(out: Sink, shape: HeadShape) {
     const v = p.map((x, k) => x + (x - a[k]) * shape.exaggerate);
     verts.push([
       ...v, ...a, 0, 0, 0,
-      +brows.has(i), lips.get(i) ?? 0, +line.has(i), 0,
+      brows.get(i) ?? 0, lips.get(i) ?? 0, +line.has(i), 0, 0,
     ]);
   }
 
@@ -229,13 +241,13 @@ function addFace(out: Sink, shape: HeadShape) {
   };
   const nose = shape.nose;
   swell([0, -0.6, 4.6], 3, [nose, mix(1, nose, 0.7), mix(1, nose, 1.2)]);
-  swell([0, -8, 1.5], 5.5, [shape.jaw, mix(1, shape.jaw, 0.6), shape.jaw]);
-  // Lift the corners of the mouth into a bit more of a smirk.
+  for (const v of verts) v[0] *= 1 + (shape.jaw - 1) * step(0.5, -7, v[1]);
+  // Lift the corners of the mouth a touch.
   for (const corner of [61, 291]) {
     const m = [...verts[corner]];
     for (const v of verts) {
       const d = (v[0] - m[0]) ** 2 + (v[1] - m[1]) ** 2;
-      v[1] += 0.38 * Math.exp(-d / 1.6);
+      v[1] += 0.16 * Math.exp(-d / 1.6);
     }
   }
   const eyes = EYE_CORNERS.map(([a, b]) => {
@@ -267,6 +279,7 @@ function addFace(out: Sink, shape: HeadShape) {
       for (let k = 0; k < 3; k++) {
         const d = l[k] - u[k] + (k === 2 ? 0.12 : 0);
         u[6 + k] = d;
+        u[13] = 1;
         verts[crease[i]][6 + k] = d * 0.35;
       }
     });
@@ -285,9 +298,9 @@ function addFace(out: Sink, shape: HeadShape) {
   const push = (d: V3, len: number, blend: number) => {
     const p = d.map((x, k) => c[k] + r[k] * x * len) as V3;
     // Tuck the scalp in under the cap.
-    const under = step(capLine(p[2]) - 0.5, capLine(p[2]) + 1, p[1]);
+    const under = shape.cap ? step(capLine(p[2]) - 0.5, capLine(p[2]) + 1, p[1]) : 0;
     for (let k = 0; k < 3; k++) p[k] = mix(p[k], c[k], 0.05 * under * blend);
-    verts.push([...p, ...p, 0, 0, 0, 0, 0, 0, 1]);
+    verts.push([...p, ...p, 0, 0, 0, 0, 0, 0, 1, 0]);
     return verts.length - 1;
   };
   for (let ring = 1; ring < RINGS; ring++) {
@@ -312,14 +325,17 @@ function addFace(out: Sink, shape: HeadShape) {
   const normals = vertexNormals(verts, tris);
   const base = out.pos.length / 3;
   verts.forEach((v, i) => {
-    const [, , , ax, ay, az, bx, by, bz, brow, lip, ln, loft] = v;
+    const [, , , ax, ay, az, bx, by, bz, brow, lip, ln, loft, lash] = v;
     const lofted = loft > 0.5;
-    const beard = beardAt(ax, ay, az, lofted) * (1 - step(0.3, 0.75, lip));
+    const beard = beardAt(ax, ay, az, lofted, shape.beard) * (1 - step(0.3, 0.75, lip));
+    // Scalp: receding a little at the temples, down to the nape at the back.
+    const hairline = 1.9 - 0.085 * v[0] * v[0];
+    const lowest = mix(1, -5, step(-3.4, -5, v[2]));
     const hair = lofted
-      ? step(-3.6, -5, v[2]) * step(-5.4, -4.4, v[1] + Math.cos(v[0] * 0.4) * 0.6)
+      ? step(hairline + 0.4, hairline - 0.4, v[2]) * step(lowest - 0.5, lowest + 0.5, v[1])
       : 0;
     const wave = 0.5 + 0.5 * Math.sin(v[0] * 2.7 + v[1] * 1.3) * Math.sin(v[1] * 2.1 + v[2] * 2.3);
-    const grow = beard * (0.3 + 0.18 * wave) + brow * 0.16 + hair * 0.45;
+    const grow = beard * mix(0.05, 0.75 + 0.3 * wave, shape.beard) + brow * 0.12 + hair * 0.35;
     out.pos.push(
       v[0] + normals[i * 3] * grow,
       v[1] + normals[i * 3 + 1] * grow,
@@ -330,7 +346,7 @@ function addFace(out: Sink, shape: HeadShape) {
     // Blush on cheeks and nose tip, then hair at the back and sides.
     const cheek = Math.exp(-(((Math.abs(ax) - 4.3) / 1.7) ** 2) - ((ay + 0.9) / 1.5) ** 2);
     const tipOfNose = Math.exp(-((ax / 1.6) ** 2) - ((ay + 1) / 1.3) ** 2);
-    out.aux.push(lofted ? 0 : Math.max(cheek * 0.8, tipOfNose), hair, 0);
+    out.aux.push(lofted ? 0 : Math.max(cheek * 0.8, tipOfNose), hair, lash);
     out.blink.push(bx, by, bz);
   });
   for (const i of tris) out.index.push(base + i);
@@ -430,9 +446,8 @@ function addEar(out: Sink, side: number, shape: HeadShape) {
 }
 
 function addCap(out: Sink, shape: HeadShape) {
-  const s = shape.cap;
   const c: V3 = [0, 2.9, -4.2];
-  const r: V3 = [8.35 * mix(1, s, 0.5), 9.9 * s, 10.5 * mix(1, s, 0.4)];
+  const r: V3 = [8.45, 10.7, 10.5];
   const detail = shape.subdivide;
   // Walk down from the button until reaching the slanted edge of the cap.
   const edgeAngle = (a: number) => {
@@ -488,7 +503,7 @@ function addCap(out: Sink, shape: HeadShape) {
     const top = v < 0.5;
     const k = top ? v * 2 : 2 - v * 2;
     const p = crown(side * spread, 0.985);
-    const reach = 7.2 * mix(1, s, 0.8) * Math.sqrt(Math.max(0, 1 - Math.abs(side) ** 2.6));
+    const reach = 7.2 * Math.sqrt(Math.max(0, 1 - Math.abs(side) ** 2.6));
     const edge = Math.sin((Math.min(k, 1) * Math.PI) / 2);
     p[0] *= 1 + 0.05 * k;
     const depth = reach / 7.2;
@@ -499,12 +514,104 @@ function addCap(out: Sink, shape: HeadShape) {
   });
 }
 
+/** Small seeded generator, so the hair falls the same way every time. */
+function randomizer(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Long wavy hair: tapered locks combed from an off-centre parting. */
+function addHair(out: Sink, shape: HeadShape) {
+  const random = randomizer(7);
+  const spread = (a: number, b: number) => mix(a, b, random());
+  const { c, r } = SKULL;
+  const detail = shape.subdivide;
+  const rows = 11 + detail * 6;
+  const cols = 5 + detail * 2;
+
+  const lock = (side: number, angle: number, lift: number, length: number, width: number) => {
+    // Roots run from the front hairline back over the crown.
+    const lean = mix(0.66, -0.5, step(1, 3, angle)) + spread(-0.08, 0.08);
+    const root = unit([0.2 + side * 0.05, Math.cos(lean), Math.sin(lean)]);
+    const outward: V3 = [side * Math.sin(angle), 0, Math.cos(angle)];
+    const sideways: V3 = [Math.cos(angle), 0, -side * Math.sin(angle)];
+    const end = unit([outward[0], -0.02, outward[2]]);
+    const phase = spread(0, 6.28);
+    const wave = spread(0.85, 1.6);
+    const flick = spread(0.8, 3.6);
+    const turns = spread(8, 11);
+    const tone = random();
+    const bend = 0.52;
+    const at = (t: number): V3 => {
+      const over = Math.min(1, t / bend);
+      const hang = Math.max(0, (t - bend) / (1 - bend));
+      const d = slerp(root, end, over);
+      // Lift off the scalp quickly, highest just past the parting.
+      let puff = lift * (0.05 + 0.95 * step(0, 0.35, over)) + 0.9 * Math.sin(over * Math.PI) ** 2 * step(2.4, 1.2, angle);
+      const y = c[1] + r[1] * d[1];
+      const z = c[2] + r[2] * d[2];
+      if (shape.cap) puff *= 1 - 0.95 * step(capLine(z) - 2.4, capLine(z) - 0.4, y);
+      const swing = Math.sin(phase + t * turns) * wave * step(0.1, 0.8, t);
+      const p: V3 = [0, 0, 0];
+      for (let k = 0; k < 3; k++) {
+        p[k] =
+          c[k] + (r[k] + puff) * d[k] +
+          outward[k] * (Math.cos(phase + t * turns) * wave * 0.7 * step(0.25, 0.8, t) * (shape.cap ? hang : 1) + flick * hang ** 2.5) +
+          sideways[k] * swing * (shape.cap ? hang : 1);
+      }
+      p[1] -= length * hang - flick * 0.55 * hang ** 4;
+      return p;
+    };
+    addGrid(out, PART.hair, cols, rows, true, false, (u, t) => {
+      const p = at(t);
+      const q = at(Math.min(1, t + 0.02));
+      const o = at(Math.max(0, t - 0.02));
+      const T = unit([q[0] - o[0], q[1] - o[1], q[2] - o[2]]);
+      const n = unit([(p[0] - c[0]) / r[0], Math.max(0, p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]]);
+      const B = unit([T[1] * n[2] - T[2] * n[1], T[2] * n[0] - T[0] * n[2], T[0] * n[1] - T[1] * n[0]]);
+      const N: V3 = [B[1] * T[2] - B[2] * T[1], B[2] * T[0] - B[0] * T[2], B[0] * T[1] - B[1] * T[0]];
+      const a = u * Math.PI * 2;
+      const w = width * Math.min(1, 0.3 + t * 3) * Math.sqrt(Math.max(0, 1 - t ** 3.5));
+      return {
+        p: [0, 1, 2].map(
+          (k) => p[k] + B[k] * Math.cos(a) * w + N[k] * Math.sin(a) * w * 0.42,
+        ) as V3,
+        aux: [tone, t, u],
+      };
+    });
+  };
+
+  const count = 13 + detail * 2;
+  for (const side of [-1, 1]) {
+    for (let layer = 0; layer < 2; layer++) {
+      for (let i = 0; i < count; i++) {
+        const angle = mix(1.36, Math.PI, (i + spread(0.1, 0.9)) / count);
+        lock(
+          side, angle, layer ? spread(1.5, 2.5) : spread(0.6, 1),
+          spread(6.5, 10.5) + (layer ? 0 : 1.2), spread(0.8, 1.35),
+        );
+      }
+    }
+  }
+  // Loose strands that fall across the temples.
+  if (!shape.cap) {
+    lock(-1, 1.12, 1, 4.5, 0.5);
+    lock(-1, 1.25, 1.6, 7, 0.65);
+    lock(1, 1.27, 1.3, 6, 0.5);
+  }
+}
+
 export function buildHead(shape: HeadShape, faceted: boolean) {
   const out: Sink = { pos: [], part: [], mask: [], aux: [], blink: [], index: [] };
   addFace(out, shape);
   addEar(out, 1, shape);
   addEar(out, -1, shape);
-  addCap(out, shape);
+  addHair(out, shape);
+  if (shape.cap) addCap(out, shape);
 
   let geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(out.pos), 3));
@@ -521,7 +628,7 @@ export function buildHead(shape: HeadShape, faceted: boolean) {
     for (const name of ["mask", "aux"]) {
       const attr = geometry.getAttribute(name);
       for (let i = 0; i < attr.count; i += 3) {
-        if (part.getX(i) !== PART.skin) continue;
+        if (part.getX(i) !== PART.skin && part.getX(i) !== PART.hair) continue;
         for (let k = 0; k < attr.itemSize; k++) {
           const mean =
             (attr.getComponent(i, k) + attr.getComponent(i + 1, k) + attr.getComponent(i + 2, k)) / 3;

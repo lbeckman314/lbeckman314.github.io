@@ -16,6 +16,8 @@ const { look, alt, height = "420px" } = Astro.props;
   ></canvas>
   <div class="stretch-face-bar">
     <button type="button" data-hold aria-pressed="false">Hold stretch</button>
+    <button type="button" data-cap aria-pressed="false">Cap</button>
+    <button type="button" data-beard aria-pressed="false">Full beard</button>
     <button type="button" data-reset>Reset</button>
   </div>
 </div>
@@ -29,6 +31,8 @@ const { look, alt, height = "420px" } = Astro.props;
     root.dataset.ready = "true";
     const canvas = root.querySelector("canvas")!;
     const hold = root.querySelector<HTMLButtonElement>("[data-hold]")!;
+    const cap = root.querySelector<HTMLButtonElement>("[data-cap]")!;
+    const beard = root.querySelector<HTMLButtonElement>("[data-beard]")!;
     const reset = root.querySelector<HTMLButtonElement>("[data-reset]")!;
     let face: StretchFace | undefined;
     let gone = false;
@@ -53,6 +57,13 @@ const { look, alt, height = "420px" } = Astro.props;
     hold.addEventListener("click", () =>
       setHold(hold.getAttribute("aria-pressed") !== "true"),
     );
+    for (const button of [cap, beard]) {
+      button.addEventListener("click", () => {
+        const on = button.getAttribute("aria-pressed") !== "true";
+        button.setAttribute("aria-pressed", String(on));
+        face?.setStyle(button === cap ? { cap: on } : { beard: on ? 1 : 0 });
+      });
+    }
     reset.addEventListener("click", () => {
       setHold(false);
       face?.reset();
@@ -121,6 +132,7 @@ const { look, alt, height = "420px" } = Astro.props;
     left: 12px;
     bottom: 12px;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .stretch-face-bar button {

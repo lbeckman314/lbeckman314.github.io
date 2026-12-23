@@ -5,7 +5,7 @@ import {
   type BufferAttribute,
 } from "three";
 import { buildHead } from "./head";
-import { headMaterial, LOOKS, outlineMaterial, type LookName } from "./looks";
+import { beardStrength, headMaterial, LOOKS, outlineMaterial, type LookName } from "./looks";
 
 interface Pull {
   weights: Float32Array;
@@ -20,6 +20,8 @@ export interface StretchFace {
   reset(): void;
   /** While on, pulls stay put when released. Turning it off lets them go. */
   setHold(on: boolean): void;
+  /** Swap cap and beard. Drops any stretch in progress. */
+  setStyle(style: { cap?: boolean; beard?: number }): void;
   /** Scripted pull, in head space. For demos and tests. */
   poke(at: [number, number, number], by: [number, number, number]): void;
   turn(yaw: number, pitch: number): void;
@@ -35,7 +37,9 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: !look.scanlines });
   const scene = new Scene();
   const camera = new PerspectiveCamera(26, 1, 1, 200);
-  const geometry = buildHead(look.shape, look.shading === "facet");
+  const shape = { ...look.shape };
+  const faceted = look.shading === "facet";
+  let geometry = buildHead(shape, faceted);
   const material = headMaterial(look);
   const head = new Mesh(geometry, material);
   head.frustumCulled = false;
@@ -47,10 +51,17 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
     head.add(ink);
   }
 
-  const position = geometry.getAttribute("position") as BufferAttribute;
-  const rest = (position.array as Float32Array).slice();
-  const blink = geometry.getAttribute("blink").array as Float32Array;
-  const live = position.array as Float32Array;
+  let position: BufferAttribute;
+  let rest: Float32Array;
+  let blink: Float32Array;
+  let live: Float32Array;
+  const track = () => {
+    position = geometry.getAttribute("position") as BufferAttribute;
+    live = position.array as Float32Array;
+    rest = live.slice();
+    blink = geometry.getAttribute("blink").array as Float32Array;
+  };
+  track();
 
   let pulls: Pull[] = [];
   let hold = false;
@@ -221,7 +232,7 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
       }
     }
     position.needsUpdate = true;
-    if (look.shading !== "facet") geometry.computeVertexNormals();
+    if (!faceted) geometry.computeVertexNormals();
   };
 
   const [stiffness, damping] = look.spring;
@@ -304,6 +315,19 @@ export function createStretchFace(canvas: HTMLCanvasElement, name: LookName): St
     setHold(on) {
       hold = on;
       if (!on) for (const p of pulls) p.stuck = false;
+    },
+    setStyle(style) {
+      Object.assign(shape, style);
+      const old = geometry;
+      geometry = buildHead(shape, faceted);
+      head.geometry = geometry;
+      for (const child of head.children) if (child instanceof Mesh) child.geometry = geometry;
+      old.dispose();
+      track();
+      pulls = [];
+      drags.clear();
+      material.uniforms.uBeard.value = beardStrength(shape.beard);
+      dirty = true;
     },
     poke(at, by) {
       const pull = addPull(new Vector3(...at), false);

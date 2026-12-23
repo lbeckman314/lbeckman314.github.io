@@ -14,52 +14,52 @@ export interface Look {
   spring: [number, number];
   /** Radius, in cm, of what a grab pulls along. */
   grab: number;
-  colors: Record<"skin" | "blush" | "lip" | "beard" | "hair" | "cap" | "badge" | "iris", string>;
+  colors: Record<"skin" | "blush" | "lip" | "beard" | "brow" | "hair" | "tips" | "cap" | "badge" | "iris", string>;
 }
 
 const colors = {
-  skin: "#e0a588",
-  blush: "#d97a66",
-  lip: "#c4695f",
-  beard: "#7a4a31",
-  hair: "#4a3226",
+  skin: "#e9b9a2",
+  blush: "#dd8d7e",
+  lip: "#cc8078",
+  beard: "#9c6744",
+  brow: "#6d503c",
+  hair: "#6e5240",
+  tips: "#aa8560",
   cap: "#2b2f3a",
   badge: "#f1eee8",
-  iris: "#7f9a8c",
+  iris: "#8d9fa4",
 };
 
 export const LOOKS: Record<LookName, Look> = {
   "sixty-four": {
-    shape: { ...LIKENESS, subdivide: 0, eyes: 1.3, nose: 1.12 },
+    shape: { ...LIKENESS, subdivide: 1, eyes: 1.06 },
     shading: "gouraud",
     scanlines: 240,
     spring: [150, 7],
     grab: 6.5,
-    colors: { ...colors, skin: "#f0ab88", blush: "#e8806a", cap: "#2c3350" },
+    colors: { ...colors, skin: "#f2bd9f", cap: "#2c3350" },
   },
   papercraft: {
-    shape: { ...LIKENESS, subdivide: 0, eyes: 1.2 },
+    shape: { ...LIKENESS, subdivide: 1 },
     shading: "facet",
     spring: [260, 15],
     grab: 5.5,
     colors,
   },
   ink: {
-    shape: { ...LIKENESS, subdivide: 2, eyes: 1.3, nose: 1.05 },
+    shape: { ...LIKENESS, subdivide: 2, eyes: 1.06 },
     shading: "toon",
-    outline: 0.17,
+    outline: 0.13,
     spring: [120, 5],
     grab: 6,
-    colors: { ...colors, skin: "#f2b796", blush: "#ec8f79", beard: "#8a4b2c", cap: "#30343f" },
+    colors: { ...colors, skin: "#f6c8ae", blush: "#ee9c8a", tips: "#b98c5e", cap: "#30343f" },
   },
   clay: {
-    shape: {
-      subdivide: 2, exaggerate: 0.9, eyes: 1.6, nose: 1.4, ears: 1.3, jaw: 1.14, cap: 0.94,
-    },
+    shape: { ...LIKENESS, subdivide: 2, exaggerate: 0.3, eyes: 1.12, nose: 1.04 },
     shading: "clay",
     spring: [80, 8],
     grab: 7.5,
-    colors: { ...colors, skin: "#eba687", beard: "#8a4f33", cap: "#343a4d" },
+    colors: { ...colors, skin: "#f0bea6", cap: "#343a4d" },
   },
 };
 
@@ -97,7 +97,8 @@ varying vec3 vRest;
 varying float vLight;
 uniform vec3 uKey;
 uniform vec2 uLook;
-uniform vec3 cSkin, cBlush, cLip, cBeard, cHair, cCap, cBadge, cIris;
+uniform float uBeard;
+uniform vec3 cSkin, cBlush, cLip, cBeard, cBrow, cHair, cTips, cCap, cBadge, cIris;
 
 #ifdef FACET
 #define LIP step(0.7, vMask.z)
@@ -161,22 +162,32 @@ void main() {
     base = mix(cSkin, cBlush, clamp(vAux.x, 0.0, 1.0) * 0.6);
     base = mix(base, cLip, edge(vMask.z * LIP));
     base = mix(base, cHair, edge(vAux.y));
-    base = mix(base, cBeard, edge(vMask.x) * 0.94);
-    base = mix(base, cHair, edge(vMask.y));
+    base = mix(base, cBeard, edge(vMask.x) * uBeard);
+    base = mix(base, cBrow, edge(vMask.y * 0.85) * 0.85);
+    base = mix(base, cBrow * 0.45, smoothstep(0.35, 0.9, vAux.z) * 0.8);
     base = mix(base, cLip * 0.42, smoothstep(0.62, 0.95, vMask.w));
   } else if (vPart < 1.5) {
     vec3 d = normalize(vAux);
     vec3 look = normalize(vec3(uLook, 1.0));
     float a = acos(clamp(dot(d, look), -1.0, 1.0));
     base = vec3(0.97, 0.96, 0.94);
-    base = mix(base, cIris * 0.45, line(a - 0.56));
-    base = mix(base, cIris, line(a - 0.48));
+    base = mix(base, cIris * 0.45, line(a - 0.6));
+    base = mix(base, cIris, line(a - 0.52));
     base = mix(base, vec3(0.05), line(a - 0.25));
     base = mix(base, vec3(1.0), line(length(d - normalize(look + vec3(-0.2, 0.24, 0.0))) - 0.1));
     gloss = 0.6;
   } else if (vPart < 2.5) {
     base = cCap;
     if (vAux.z > 0.99) base = mix(base, cBadge, line(badge((vAux.xy - vec2(0.0, 9.1)) / 1.25) * 1.25));
+  } else if (vPart > 3.5) {
+    base = mix(cHair, cTips, clamp(vAux.x * 0.45 + vAux.y * vAux.y * 0.6, 0.0, 1.0));
+#if defined(TOON)
+    base = mix(cHair, cTips, step(0.52, vAux.x * 0.5 + vAux.y * 0.35 + 0.12 * sin(vAux.z * 18.85 + vAux.x * 9.0)));
+#elif defined(CLAY)
+    // Fine grooves along each lock.
+    base *= 0.93 + 0.07 * sin(vAux.z * 6.283 * 7.0 + vAux.x * 20.0);
+    gloss = 0.2;
+#endif
   } else {
     base = cCap * (vAux.x > 0.5 ? 0.62 : 1.12);
   }
@@ -215,6 +226,9 @@ const raw = (hex: string) => {
   return new Vector3(c.r, c.g, c.b);
 };
 
+/** Stubble lets skin show through; a full beard hardly does. */
+export const beardStrength = (beard: number) => 0.56 + 0.36 * beard;
+
 export function headMaterial(look: Look) {
   const cap = (s: string) => `c${s[0].toUpperCase()}${s.slice(1)}`;
   return new ShaderMaterial({
@@ -225,6 +239,7 @@ export function headMaterial(look: Look) {
     uniforms: {
       uKey: { value: new Vector3(-0.42, 0.5, 0.85).normalize() },
       uLook: { value: new Vector2() },
+      uBeard: { value: beardStrength(look.shape.beard) },
       ...Object.fromEntries(
         Object.entries(look.colors).map(([name, hex]) => [cap(name), { value: raw(hex) }]),
       ),
