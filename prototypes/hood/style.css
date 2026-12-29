@@ -1,0 +1,77 @@
+:root { --paper: #fff8ea; --ink: #3c3550; --accent: #e4572e; --show: "Fredoka"; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #8fc7ea; color: var(--ink); font: 600 15px/1.35 "Nunito Sans", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: 0; }
+#map.act { cursor: crosshair; } #map:active { cursor: grabbing; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; padding: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+h1, h2, #lName, .t b { font-family: var(--show), "Nunito Sans", system-ui, sans-serif; margin: 0; line-height: 1.05; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+header { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+header h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 700; color: var(--ink); background: var(--paper); padding: 6px 14px 8px; border-radius: 12px; }
+#status { pointer-events: auto; background: var(--ink); color: var(--paper); border-radius: 10px; min-height: 44px; padding: 5px 13px; display: flex; flex-direction: column; justify-content: center; text-align: left; font-size: 14px; }
+#wx { font-weight: 400; font-size: 13px; opacity: .85; }
+
+#tools { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(12px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 4px; background: var(--paper); border-radius: 14px; padding: 5px; }
+#tools button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; position: relative; }
+#tools button[aria-pressed=true] { background: var(--accent); color: var(--paper); }
+#tools button::after { content: attr(aria-label); position: absolute; right: 54px; white-space: nowrap; background: var(--ink); color: var(--paper); padding: 5px 10px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; }
+@media (hover: hover) { #tools button:hover::after { opacity: 1; } }
+#tools button.say::after { opacity: 1; }
+
+footer { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 0 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+footer > * { pointer-events: auto; }
+#gossip { background: var(--ink); color: var(--paper); font-weight: 400; font-size: 14px; border-radius: 10px; padding: 8px 14px; max-width: min(560px, 100%); min-height: 36px; text-align: center; }
+#dock { display: flex; align-items: center; gap: 4px; background: var(--paper); border-radius: 16px; padding: 6px; width: min(760px, 100%); }
+.ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 10px; }
+.ic:hover, .b:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+#love[aria-pressed=true] { color: var(--accent); } #love[aria-pressed=true] svg { fill: currentColor; }
+#cmp[aria-pressed=true] { background: var(--accent); color: var(--paper); }
+#lookName { flex: 1; text-align: left; padding: 4px 6px; min-height: 44px; }
+#lookName b { display: block; font-size: 21px; font-weight: 700; } #lookName span { display: block; font-weight: 400; font-size: 14px; margin-top: 2px; }
+.b { min-height: 44px; padding: 0 14px; border-radius: 10px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 30%, transparent); white-space: nowrap; }
+.b[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+#all { background: var(--accent); color: var(--paper); box-shadow: none; }
+
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#labels button { position: absolute; left: 0; top: 0; pointer-events: auto; background: var(--paper); color: var(--ink); border-radius: 7px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
+#labels button::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 12px; background: var(--paper); }
+#labels i { position: absolute; left: 0; top: 0; font: 400 14px/1.3 "Nunito Sans", system-ui, sans-serif; background: #fff; color: #222; border-radius: 12px 12px 12px 3px; padding: 6px 11px; max-width: 210px; }
+
+#card, #panel { position: fixed; background: var(--paper); border-radius: 16px; padding: 16px 18px; width: min(310px, calc(100vw - 84px)); }
+#card { left: 14px; top: 132px; } #card h2 { font-size: 23px; padding-right: 34px; } #card p { margin: 6px 0; font-weight: 400; } #cDo { font-weight: 700 !important; }
+#card blockquote { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 400; }
+.x { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: grid; place-items: center; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row input { flex: 1; }
+#panel { left: 14px; top: 14px; bottom: 14px; width: min(350px, calc(100vw - 28px)); overflow: auto; z-index: 5; overscroll-behavior: contain; }
+#panel h2 { font-size: 18px; margin: 18px 0 8px; } #panel h2:first-of-type { margin-top: 2px; } #panel .row { margin-top: 10px; }
+#panel label { display: grid; grid-template-columns: 1fr 1.2fr; align-items: center; min-height: 44px; font-weight: 400; }
+#panel output { font-family: "Nunito Sans", system-ui, sans-serif; font-size: 15px; }
+input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips .b { padding: 0 12px; font-size: 14px; }
+.fine { font-size: 13px; font-weight: 400; margin: 16px 0 0; }
+
+#wipe { position: fixed; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #fff; }
+#wipeGrip { position: absolute; top: 46%; left: -22px; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #222; display: grid; place-items: center; touch-action: none; cursor: ew-resize; }
+
+#sideA, #sideB { position: absolute; top: calc(46% + 62px); min-height: 44px; padding: 0 14px; border-radius: 10px; background: #fff; color: #222; white-space: nowrap; }
+#sideA { right: 14px; } #sideB { left: 14px; } #wipe [aria-pressed=true] { background: #222; color: #fff; }
+
+#sheet { position: fixed; inset: 0; z-index: 9; background: #20304a; color: #fdf6e6; overflow: auto; padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, 4vw) 48px; }
+#sheetTop { max-width: 1500px; margin: 0 auto 20px; } #sheetTop h2 { font: 800 clamp(30px, 5vw, 50px)/1.05 "Nunito Sans", system-ui, sans-serif; } #sheetTop p { font-weight: 400; margin: 8px 0 14px; }
+#sheet .b { box-shadow: inset 0 0 0 2px #fdf6e680; }
+#grid { max-width: 1500px; margin: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 26px 20px; }
+.t { text-align: left; display: block; width: 100%; } .t img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 10px; display: block; background: #2c405f; }
+.t:hover img, .t.on img { outline: 4px solid #ffcf5c; outline-offset: 2px; } .t b { display: block; font-size: 23px; font-weight: 700; margin-top: 10px; } .t span { font-weight: 400; display: block; margin-top: 3px; }
+.cell { position: relative; } .cell .ic { position: absolute; right: 8px; top: 8px; background: #20304acc; } .cell .ic[aria-pressed=true] { color: #ff7d8f; } .cell .ic[aria-pressed=true] svg { fill: currentColor; }
+#fail { position: fixed; inset: 0; margin: auto; height: 3em; text-align: center; padding: 0 20px; }
+
+@media (max-width: 640px) {
+  #dock { flex-wrap: wrap; gap: 2px; } #lookName { flex: 1 1 50%; order: -1; } #lookName span { font-size: 13px; } #all { margin-left: auto; }
+  header h1 { font-size: 24px; } #card { top: auto; bottom: 190px; }
+  #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } .t b { font-size: 18px; } .t span { font-size: 13px; }
+}
+@media (max-height: 520px) { #gossip { display: none; } #tools { flex-direction: row; } #card { top: 90px; max-height: calc(100vh - 170px); overflow: auto; } }

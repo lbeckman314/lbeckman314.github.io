@@ -1,0 +1,15 @@
+[out:json][timeout:90];
+(way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential)$"](45.255,-121.80,45.405,-121.59);
+way["highway"="path"]["name"](45.255,-121.80,45.405,-121.59);
+way["aerialway"](45.255,-121.80,45.405,-121.59);
+way["piste:type"="downhill"](45.255,-121.80,45.405,-121.59);
+way["natural"="water"](45.255,-121.80,45.405,-121.59);
+relation["natural"="water"](45.255,-121.80,45.405,-121.59);
+way["natural"="glacier"](45.255,-121.80,45.405,-121.59);
+relation["natural"="glacier"](45.255,-121.80,45.405,-121.59);
+way["waterway"~"river|stream"]["name"](45.255,-121.80,45.405,-121.59);
+node["natural"~"peak|spring"]["name"](45.255,-121.80,45.405,-121.59);
+way["building"]["name"](45.255,-121.80,45.405,-121.59);
+node["tourism"]["name"](45.255,-121.80,45.405,-121.59);
+way["tourism"]["name"](45.255,-121.80,45.405,-121.59););
+out geom;

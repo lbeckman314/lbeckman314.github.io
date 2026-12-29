@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tiny Hood</title>
+<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Isometric map of Mt. Hood. Drag to move, scroll or pinch to zoom."></canvas>
+<div id="labels"></div>
+<div id="wipe" hidden><button id="sideA"></button><button id="sideB"></button><button id="wipeGrip" aria-label="Drag to compare the two looks"></button></div>
+
+<header>
+  <h1>Tiny Hood</h1>
+  <button id="status" aria-expanded="false" aria-controls="panel"><span id="when">Waking the mountain</span><span id="wx"></span></button>
+</header>
+
+<nav id="tools" aria-label="Things you can do"></nav>
+
+<aside id="card" hidden aria-live="polite">
+  <button class="x" id="cardX" aria-label="Close"></button>
+  <h2 id="cName"></h2><p id="cJob"></p><p id="cDo"></p><blockquote id="cSay"></blockquote><p id="cLove"></p>
+  <div class="row"><button id="cFollow" class="b">Follow</button><button id="cPartner" class="b" hidden></button></div>
+</aside>
+
+<section id="panel" hidden aria-label="Sky and tweaks">
+  <button class="x" id="panelX" aria-label="Close"></button>
+  <h2>Go to</h2><div class="chips" id="places"></div>
+  <h2>Time <output id="tOut"></output></h2>
+  <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Time of day"><button class="b" id="now">Now</button></div>
+  <h2>Weather</h2><div class="chips" id="weather"></div>
+  <h2>Season</h2><div class="chips" id="season"></div>
+  <h2>Tweaks for this look</h2>
+  <label>Mountain height <input id="ex" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+  <label>People size <input id="folk" type="range" min="0.5" max="2.5" step="0.1" value="1"></label>
+  <label>Trees <input id="trees" type="range" min="0" max="1.8" step="0.2" value="1"></label>
+  <h2>Summon (only you will see it)</h2><div class="chips" id="summon"></div>
+  <div class="row"><button class="b" id="labelsB" aria-pressed="true">Place names</button><button class="b" id="sound" aria-pressed="false">Sound</button></div>
+  <p class="fine" id="src"></p>
+</section>
+
+<footer>
+  <button id="gossip" aria-label="Go and see"></button>
+  <div id="dock">
+    <button class="ic" id="prev" aria-label="Previous look"></button>
+    <button id="lookName"><b id="lName"></b><span id="lBlurb"></span></button>
+    <button class="ic" id="next" aria-label="Next look"></button>
+    <button class="ic" id="love" aria-label="Love this look" aria-pressed="false"></button>
+    <button class="ic" id="shake" aria-label="Shake the globe" hidden></button>
+    <button class="ic" id="cmp" aria-label="Compare two looks" aria-pressed="false"></button>
+    <button class="b" id="all">All looks</button>
+  </div>
+</footer>
+
+<section id="sheet" hidden aria-label="All looks">
+  <div id="sheetTop"><h2>Same mountain, same moment</h2><p id="sheetSay">Tap one to step inside. Hearts are saved on this device.</p><div class="row"><button class="b" id="copy">Copy my picks</button><button class="b" id="sheetX">Back to the mountain</button></div></div>
+  <div id="grid"></div>
+</section>
+<p id="fail" hidden>This prototype needs WebGL 2, which this browser didn’t provide.</p>
+
+<script src="vendor/three.min.js"></script>
+<script src="data.js"></script>
+<script src="sim.js"></script>
+<script src="world.js"></script>
+<script src="looks.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
