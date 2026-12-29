@@ -1,0 +1,29 @@
+{
+  "name": "powers",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "data:fetch": "node scripts/fetch.mjs && node scripts/fetch-gaia.mjs",
+    "data:build": "node scripts/build.mjs",
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "check": "node scripts/check.mjs",
+    "shots": "node scripts/shots.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "astronomy-engine": "^2.1.19",
+    "satellite.js": "^6.0.2",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

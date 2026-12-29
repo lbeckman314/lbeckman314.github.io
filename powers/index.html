@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Powers of ten</title>
+    <meta name="claude:search" content="An interactive zoom from a rooftop in the United States out to the edge of the observable universe, drawn from public NASA, ESA, USGS and survey data. Scroll, pinch or drag a ruler to change scale across 24 powers of ten. A panel switches between different looks, rulers and versions of the Milky Way. Like the film Powers of Ten or SpaceEngine." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="Zoomable view of the universe. Scroll or use the up and down arrow keys to change scale, drag to look around."></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="frame" aria-hidden="true"><b></b></div>
+    <div id="shade" aria-hidden="true"></div>
+    <header>
+      <h1>Powers of ten</h1>
+      <nav>
+        <button id="open-versions" aria-expanded="false" aria-controls="versions">Versions</button>
+        <button id="open-sources" aria-expanded="false" aria-controls="sources">Sources</button>
+      </nav>
+    </header>
+    <section id="caption">
+      <p id="scale"></p>
+      <h2 id="where"></h2>
+      <p id="what"></p>
+      <p id="evidence"></p>
+    </section>
+    <div id="ruler" role="slider" tabindex="0" aria-label="Scale" aria-orientation="vertical"></div>
+    <div id="travel">
+      <button id="in">Closer</button>
+      <button id="play">Fly out</button>
+      <button id="out">Farther</button>
+    </div>
+    <aside id="versions" hidden></aside>
+    <aside id="sources" hidden></aside>
+    <p id="loading" role="status">Loading the ground</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

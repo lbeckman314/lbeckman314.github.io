@@ -1,0 +1,18 @@
+export const SOURCES = [
+  { name: "USGS The National Map", url: "https://apps.nationalmap.gov/services/", use: "Aerial imagery of the ground. Public domain." },
+  { name: "Terrain Tiles", url: "https://registry.opendata.aws/terrain-tiles/", use: "Elevation, from USGS 3DEP, SRTM and others, processed by Mapzen." },
+  { name: "NASA GIBS", url: "https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api", use: "Blue Marble, Black Marble and the NOAA-20 VIIRS daily image." },
+  { name: "CelesTrak", url: "https://celestrak.org/", use: "Orbits of active satellites." },
+  { name: "Astronomy Engine", url: "https://github.com/cosinekitty/astronomy", use: "Positions of the planets and Moon." },
+  { name: "NASA JPL Horizons and Small-Body Database", url: "https://ssd.jpl.nasa.gov/", use: "Spacecraft positions and asteroid orbits." },
+  { name: "Solar System Scope", url: "https://www.solarsystemscope.com/textures/", use: "Moon and Sun textures, based on NASA imagery. CC BY 4.0." },
+  { name: "HYG Database", url: "https://codeberg.org/astronexus/hyg", use: "109,400 nearby and bright stars, from Hipparcos, Yale and Gliese. CC BY-SA 4.0." },
+  { name: "NASA Exoplanet Archive", url: "https://exoplanetarchive.ipac.caltech.edu/", use: "Stars with known planets. Operated by Caltech under contract with NASA." },
+  { name: "ESA Gaia DR3", url: "https://www.cosmos.esa.int/gaia", use: "Bright distant stars and the all-sky colour map. ESA/Gaia/DPAC, map by CDS." },
+  { name: "Reid et al. 2019", url: "https://doi.org/10.3847/1538-4357/ab4a11", use: "Measured star nurseries and the spiral arm fit." },
+  { name: "Harris 1996, 2010 edition", url: "https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/202", use: "Globular clusters, via VizieR." },
+  { name: "Karachentsev et al. 2013", url: "https://doi.org/10.1088/0004-6256/145/4/101", use: "Galaxies within about 11 megaparsecs." },
+  { name: "2MASS Redshift Survey", url: "https://doi.org/10.1088/0067-0049/199/2/26", use: "Galaxies over the whole sky. Huchra et al. 2012." },
+  { name: "Sloan Digital Sky Survey DR18", url: "https://www.sdss.org/dr18/", use: "A sample of distant galaxies and quasars." },
+  { name: "ESA Planck", url: "https://www.cosmos.esa.int/web/planck", use: "Cosmic microwave background, 2018 release, map by CDS." },
+];
