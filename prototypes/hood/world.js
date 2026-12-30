@@ -49,23 +49,28 @@
   for (const k in PRIM) if (PRIM[k].index) PRIM[k] = PRIM[k].toNonIndexed();
   const BM = new T.Matrix4(), BN = new T.Matrix3(), BP = new T.Vector3(), BS = new T.Vector3(), BQ = new T.Quaternion(), BE = new T.Euler(), BC = new T.Color();
   class Build {
-    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
+    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.done = null; }
+    /** big builders are packed away as they grow: plain lists cost twice the memory, and more again each time they stretch */
+    pack() { const f = (a) => Float32Array.from(a), n = new Int8Array(this.n.length / 3 * 4); for (let i = 0, j = 0; i < this.n.length; i += 3, j += 4) for (let k = 0; k < 3; k++) n[j + k] = Math.round(this.n[i + k] * 127); (this.done = this.done || []).push([f(this.p), n, f(this.c), f(this.u)]); this.p = []; this.n = []; this.c = []; this.u = []; }
     add(prim, w, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0) { // called tens of thousands of times per world, so no allocation
       const g = PRIM[prim], A = g.attributes, m = BM.compose(BP.set(x, y, z), BQ.setFromEuler(BE.set(rx, ry, rz, 'YXZ')), BS.set(w, h, d)).elements, k = BN.getNormalMatrix(BM).elements, P = A.position.array, N = A.normal.array, U = A.uv && A.uv.array, { p, n, c: C, u } = this, { r, g: G, b } = c && c.isColor ? c : BC.set(c === undefined ? '#ffffff' : c); // no colour means white
       for (let i = 0, q = 0; i < P.length; i += 3, q += 2) {
         const X = P[i], Y = P[i + 1], Z = P[i + 2], I = N[i], J = N[i + 1], K = N[i + 2], e = k[0] * I + k[3] * J + k[6] * K, f = k[1] * I + k[4] * J + k[7] * K, o = k[2] * I + k[5] * J + k[8] * K, l = Math.sqrt(e * e + f * f + o * o) || 1;
         p.push(m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], m[2] * X + m[6] * Y + m[10] * Z + m[14]); n.push(e / l, f / l, o / l); C.push(r, G, b); u.push(U ? U[q] : 0, U ? U[q + 1] : 0);
       }
-      return this;
+      if (this.p.length > 180000 && !this.whole) this.pack(); return this;
     }
     quad(a, b, c, d, n, cs, uv) { for (const i of [0, 1, 2, 0, 2, 3]) { this.p.push(...[a, b, c, d][i]); this.n.push(...n); const k = cs.length ? cs[i] : cs; this.c.push(k.r, k.g, k.b); this.u.push(...uv[i]); } }
     tri(a, b, c, k, n) {
       if (!n) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); }
       this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { this.n.push(...n); this.c.push(k.r, k.g, k.b); this.u.push(0, 0); }
     }
-    geo() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(this.u, 2)); return g; }
+    /** hands the shape over; the builder is empty afterwards */
+    geo() { this.pack(); const g = new T.BufferGeometry(), d = this.done, all = (k, A) => { if (d.length === 1) return d[0][k]; const o = new A(d.reduce((a, q) => a + q[k].length, 0)); let i = 0; for (const q of d) { o.set(q[k], i); i += q[k].length; q[k] = null; } return o; }; g.setAttribute('position', new T.BufferAttribute(all(0, Float32Array), 3)); g.setAttribute('normal', new T.BufferAttribute(all(1, Int8Array), 4, true)); g.setAttribute('color', new T.BufferAttribute(all(2, Float32Array), 3)); g.setAttribute('uv', new T.BufferAttribute(all(3, Float32Array), 2)); this.done = null; return g; }
   }
 
+  /** once a shape is on the graphics card the page's own copy is let go (anything that moves keeps its copy) */
+  function lean(g) { if (!g.boundingSphere) g.computeBoundingSphere(); const drop = function () { this.array = new this.array.constructor(0); }; for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInstancedBufferAttribute || a.isInterleavedBufferAttribute || a.usage !== T.StaticDrawUsage || a.count < 500) continue; a.onUpload(drop); } if (g.index && g.index.count > 500 && g.index.usage === T.StaticDrawUsage) g.index.onUpload(drop); }
   const BASE = {
     ex: 1.5, terrain: 'voxel', step: 1, q: 0.5, tree: 'block', density: 1, folk: 'block', folkScale: 1, mat: 'lambert', shadows: true, clouds: 'block', res: 1, pitch: 0.6, az: 0.62, base: 5, ambient: 0.62, sunPower: 1,
     pal: {
@@ -98,7 +103,7 @@
   `;
 
   class World {
-    constructor(look, tweak = {}, season = 'winter', small = false) {
+    constructor(look, tweak = {}, season = 'winter', small = false, slow = false) {
       const L = this.look = merge(BASE, look); if (tweak.ex) L.ex *= tweak.ex; if (tweak.folk) L.folkScale *= tweak.folk; if (tweak.trees !== undefined) L.density *= tweak.trees;
       this.season = season; this.small = small; this.scene = new T.Scene(); this.dyn = {}; this.trash = [];
       this.u = { uBend: { value: L.bend || 0 }, uC: { value: new T.Vector2() }, uTime: { value: 0 }, uNight: { value: 0 } };
@@ -106,9 +111,13 @@
       this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 700);
       this.sun = new T.DirectionalLight(0xffffff, 1); this.amb = new T.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.sun, this.sun.target, this.amb);
       if (L.shadows) { this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); s.camera.near = 1; s.camera.far = 500; s.bias = -0.0012; s.normalBias = 0.05; s.radius = 2; }
-      this.terrain(); this.trees(); this.ribbons(); this.buildings(); this.lifts(); this.actors(); this.air(); if (L.extra) L.extra(this, T, Build);
-      this.quad();
+      const todo = [() => this.terrain(), () => this.trees(), () => this.ribbons(), () => this.buildings(), () => this.lifts(), () => this.actors(), () => this.air(), () => L.extra && L.extra(this, T, Build), () => this.quad()];
+      const run = function* () { for (const f of todo) { const g = f(); if (g && g.next) yield* g; yield; } }; this.making = run(); if (!slow) { while (!this.making.next().done); this.making = null; }
     }
+    /** built a slice at a time, so the page never stops answering; `alive` says whether anybody still wants it */
+    async grow(alive) { let t = performance.now(); while (!this.making.next().done) if (performance.now() - t > 24) { await new Promise((r) => setTimeout(r, 6)); if (!alive()) { this.dispose(); return false; } t = performance.now(); } this.making = null; this.shy = []; this.scene.traverse((o) => { if (o.geometry) { this.shy.push([o, o.layers.mask, o.frustumCulled]); o.layers.mask = 0; o.frustumCulled = false; } }); return true; }
+    /** the graphics card is handed a few things a frame while the clouds are still closed */
+    wake(R) { if (!this.compiled) { this.compiled = 1; const done = () => { this.compiled = 2; }; R.setRenderTarget(this.rt); try { R.compileAsync(this.scene, this.cam).then(done, done); } catch { done(); } R.setRenderTarget(null); setTimeout(done, 2500); } if (this.compiled < 2) return; const took = this.wokeAt || 30; this.batch = clamp((this.batch || 4) * (took < 45 ? 1.7 : took > 120 ? 0.4 : 1), 1, 400); this.seen = this.seen || []; for (const [o, c] of this.seen) o.frustumCulled = c; this.seen = this.shy.splice(0, Math.ceil(this.batch)).map(([o, m, c]) => { o.layers.mask = m; return [o, c]; }); if (!this.seen.length) this.shy = this.seen = null; }
 
     snowline() { return SNOWLINE[this.season] + (1 - this.snowT) * 620; }
     // ---- materials ----
@@ -135,7 +144,7 @@
       m.customProgramCacheKey = () => (hook || '') + bend + kind + grain; this.trash.push(m); return m;
     }
     bend(x, y, z) { const R = this.look.bend; if (!R) return [x, y, z]; const c = this.u.uC.value, a = x - c.x, b = z - c.y, l = Math.hypot(a, b) + 1e-4, th = Math.min(l / R, 3); return [a / l * Math.sin(th) * (R + y) + c.x, Math.cos(th) * (R + y) - R, b / l * Math.sin(th) * (R + y) + c.y]; }
-    mesh(g, m, cast = true, recv = true) { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; o.frustumCulled = false; this.trash.push(g); this.scene.add(o); return o; }
+    mesh(g, m, cast = true, recv = true) { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; o.frustumCulled = false; this.trash.push(g); lean(g); this.scene.add(o); return o; }
     inst(g, m, n, cast = true, dyn = false) { const o = new T.InstancedMesh(g, m, n); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; if (dyn) o.instanceMatrix.setUsage(T.DynamicDrawUsage); this.trash.push(g, o); this.scene.add(o); return o; }
 
     // ---- ground ----
@@ -435,14 +444,15 @@
     /** which bit of the map is under this pixel? works for every look, bent or not */
     pick(px, py, w, h) { let b = null; const st = this.hh < 30 ? 1 : 2, tol = Math.max(5, h / this.hh / 2 * st * 0.75); for (let j = 0; j < N; j += st) for (let i = 0; i < N; i += st) { if (!this.mask(i, j)) continue; const q = this.project(i + 0.5, this.ground(i + 0.5, j + 0.5), j + 0.5, w, h); if (Math.abs(q[0] - px) < tol && Math.abs(q[1] - py) < tol && (!b || q[2] < b[2])) b = [i + 0.5, j + 0.5, q[2]]; } return b; }
     render(R, x, y, w, h, dpr, clipX, clipW, shadows) { // css pixels, y from the bottom
+      const t0 = performance.now(), shy = this.shy; if (shy) { if (this.rt) this.wake(R); dpr *= 0.15; }
       const L = this.look, k = dpr / (L.res > 1 ? L.res * dpr : 1), rw = Math.max(1, Math.round(w * k)), rh = Math.max(1, Math.round(h * k));
-      if (!this.rt || this.rt.width !== rw || this.rt.height !== rh) { if (this.rt) this.rt.dispose(); const nf = L.res > 1 ? T.NearestFilter : T.LinearFilter, dt = new T.DepthTexture(rw, rh, T.UnsignedIntType); this.rt = new T.WebGLRenderTarget(rw, rh, { samples: L.res > 1 || L.noAA ? 0 : 4, minFilter: nf, magFilter: nf, depthTexture: dt }); }
+      if (!this.rt || this.rt.width !== rw || this.rt.height !== rh) { if (this.rt) this.rt.dispose(); const nf = L.res > 1 ? T.NearestFilter : T.LinearFilter, dt = new T.DepthTexture(rw, rh, T.UnsignedIntType); this.rt = new T.WebGLRenderTarget(rw, rh, { samples: L.res > 1 || L.noAA ? 0 : rw * rh > 1.7e6 ? 2 : 4, minFilter: nf, magFilter: nf, depthTexture: dt }); }
       const c = this.camera(w, h), p = this.pu; this.inv = this.inv || new T.Matrix4(); p.inv.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse); p.res.value.set(rw, rh); p.zoom.value = this.hh; p.dpr.value = k; p.tC.value = this.rt.texture; p.tD.value = this.rt.depthTexture; p.center.value.set(...this.project(HALF, this.look.disc ? 20 : 0, HALF, 1, 1));
       const ppu = rh / this.hh / 2; this.glowM.uniforms.ppu.value = ppu; this.fall.uniforms.px.value = L.always ? clamp(ppu * 0.32, 2 * k, 9 * k) : clamp(ppu * 0.16, 1.6 * k, 4 * k); this.fall.uniforms.box.value = this.hh * 4.4; this.fall.uniforms.c.value.set(this.view_.tx, this.view_.ty, this.view_.tz); if (this.cloudMat) this.cloudMat.uniforms.px.value = Math.max(1.2 * k, ppu * 0.3);
-      R.shadowMap.needsUpdate = shadows && L.shadows; R.setRenderTarget(this.rt); R.setScissorTest(false); R.setViewport(0, 0, rw, rh); R.clear(); R.render(this.scene, c); R.setRenderTarget(null);
+      R.shadowMap.needsUpdate = shadows && L.shadows; R.setRenderTarget(this.rt); R.setScissorTest(false); R.setViewport(0, 0, rw, rh); R.clear(); R.render(this.scene, c); R.setRenderTarget(null); if (shy) { this.wokeAt = performance.now() - t0; return; }
       R.setViewport(x, y, w, h); R.setScissor(clipX, y, clipW, h); R.setScissorTest(true); R.render(this.post, this.pcam); R.setScissorTest(false);
     }
-    dispose() { this.trash.forEach((o) => o.dispose && o.dispose()); if (this.grad) this.grad.dispose(); if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } this.sun.dispose(); }
+    dispose() { this.trash.forEach((o) => o.dispose && o.dispose()); if (this.grad) this.grad.dispose(); if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } this.sun.dispose(); this.gone = true; for (const o of this.trash) { if (o.isBufferGeometry) { o.attributes = {}; o.index = null; } else if (o.isInstancedMesh) o.instanceMatrix = o.instanceColor = null; } this.trash.length = 0; this.scene.clear(); for (const k of Object.keys(this)) if (typeof this[k] === 'object' && k !== 'look') this[k] = null; } // whoever still holds it holds next to nothing
   }
   World.m = new T.Matrix4(); World.q = new T.Quaternion(); World.e = new T.Euler(); World.v = new T.Vector3(); World.s = new T.Vector3();
   window.WORLD = { World, K, HALF, Build };
