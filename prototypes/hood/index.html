@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tiny Hood</title>
-<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
+<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,6 +17,7 @@
   <button id="status" aria-expanded="false" aria-controls="panel"><span id="when">Waking the mountain</span><span id="wx"></span></button>
 </header>
 
+<div id="turn" aria-label="Camera"><button id="tl" aria-label="Turn left"></button><button id="tilt" aria-label="Change tilt"></button><button id="tr" aria-label="Turn right"></button></div>
 <nav id="tools" aria-label="Things you can do"></nav>
 
 <aside id="card" hidden aria-live="polite">
@@ -36,6 +37,7 @@
   <label>Mountain height <input id="ex" type="range" min="0.5" max="2" step="0.1" value="1"></label>
   <label>People size <input id="folk" type="range" min="0.5" max="2.5" step="0.1" value="1"></label>
   <label>Trees <input id="trees" type="range" min="0" max="1.8" step="0.2" value="1"></label>
+  <label>Snow on the ground <input id="snow" type="range" min="0" max="2" step="0.1" value="1"></label>
   <h2>Summon (only you will see it)</h2><div class="chips" id="summon"></div>
   <div class="row"><button class="b" id="labelsB" aria-pressed="true">Place names</button><button class="b" id="sound" aria-pressed="false">Sound</button></div>
   <p class="fine" id="src"></p>
@@ -65,6 +67,7 @@
 <script src="sim.js"></script>
 <script src="world.js"></script>
 <script src="looks.js"></script>
+<script src="vista.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

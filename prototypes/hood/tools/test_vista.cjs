@@ -1,0 +1,18 @@
+// node tools/test_vista.cjs OUT_DIR - the big map: loading, turning, tilting, picking the ground, compare during load
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const root = path.join(__dirname, '..'), out = process.argv[2], ty = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg' };
+const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]), (e, b) => setTimeout(() => { r.writeHead(e ? 404 : 200, { 'content-type': ty[q.url.split('.').pop()] || 'text/html' }); r.end(b); }, /detail/.test(q.url) ? 1200 : 0)));
+srv.listen(0, async () => {
+  fs.mkdirSync(out, { recursive: true }); const b = await chromium.launch(), errs = [], url = `http://localhost:${srv.address().port}/`;
+  const open = async (h, v) => { const p = await b.newPage({ viewport: v }); p.on('pageerror', (e) => errs.push(e.message)); await p.goto(url + h); return p; };
+  const race = async () => { const p = await open('#storybook', { width: 480, height: 360 }); await p.waitForFunction(() => __hood.states.length); await p.evaluate(() => { document.getElementById('cmp').click(); __hood.wear('bigvoxels', 1); }); await p.waitForTimeout(500); await p.click('#cmp'); await p.waitForTimeout(1800); assert.equal(await p.evaluate(() => __hood.st.worlds[1]), null, 'late look appeared after compare closed'); await p.evaluate(() => { document.getElementById('cmp').click(); __hood.wear('bigvoxels', 1); }); await p.waitForFunction(() => __hood.st.worlds[1]?.age > 1, null, { timeout: 15000 }); await p.close(); };
+  const drive = async () => {
+    const p = await open('', { width: 560, height: 420 }); await p.waitForFunction(() => __hood.st.worlds[0]?.age > 1, null, { timeout: 20000 }); assert.equal(await p.textContent('#lName'), 'Big country');
+    const z = await p.evaluate(() => { const H = __hood, w = H.st.worlds[0]; H.st.wx = 'clear'; H.clockTo(690); H.fly(73, 85, 12); Object.assign(H.cam, H.goal); H.tick(performance.now(), true); const g = w.pick(280, 210, innerWidth, innerHeight), q = w.project(g[0], w.ground(g[0], g[1]), g[1], innerWidth, innerHeight), nan = w.pos.filter((v) => v && v.some(Number.isNaN)).length; return { g, q, nan, view: H.goal.view }; });
+    assert(Math.hypot(z.q[0] - 280, z.q[1] - 210) < 4, 'ground pick is off: ' + JSON.stringify(z)); assert.equal(z.nan, 0);
+    const az = await p.evaluate(() => __hood.goal.az); await p.click('#tr'); await p.click('#tilt'); const n = await p.evaluate(() => [__hood.goal.az, __hood.goal.pitch]); assert(Math.abs(n[0] - az - Math.PI / 4) < 1e-6 && n[1] < 0.3, 'turn or tilt failed ' + n);
+    const under = await p.evaluate(() => { const H = __hood, w = H.st.worlds[0]; let bad = 0; for (let a = 0; a < 6.28; a += 0.7) for (const v of [1.5, 6]) { Object.assign(H.cam, { az: a, pitch: 0.06, view: v }); w.view_.az = a; w.view_.pitch = 0.06; w.view_.v = v; const c = w.camera(560, 420).position; if (c.y < w.bil(c.x + 84, c.z + 84) + 0.3 && Math.abs(c.x) < 84 && Math.abs(c.z) < 84) bad++; } return bad; }); assert.equal(under, 0, 'camera went underground');
+    await p.evaluate(() => { document.querySelector('#tools [data-k=snowman]').click(); }); await p.mouse.click(280, 250); await p.waitForTimeout(400); assert(await p.evaluate(() => __hood.st.objs.some((o) => o.k === 'snowman')), 'no snowman'); await p.close();
+  };
+  await Promise.all([race(), drive()].map((q) => q.catch((e) => errs.push(e.message)))); console.log('vista', errs.length ? 'FAIL ' + errs.join('\n') : 'ok'); await b.close(); srv.close(); process.exitCode = errs.length ? 1 : 0;
+});

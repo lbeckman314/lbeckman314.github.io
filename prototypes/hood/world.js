@@ -20,14 +20,15 @@
   for (const k in S.P) { const p = S.P[k]; if (k !== 'river') for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) if (a * a + b * b < 11) clear[at(Math.floor(p.x) + a, Math.floor(p.z) + b)] = 1; }
   for (let a = 43; a < 53; a++) for (let b = 145; b < 156; b++) clear[at(a, b)] = 1; // open views across Trillium Lake
   for (let a = 23; a < 41; a++) for (let b = 109; b < 116; b++) if (rnd(a, b, 7) < 0.8) clear[at(a, b)] = 1;
-  const SNOWLINE = { winter: 1215, spring: 1520, summer: 2520, autumn: 2050 };
-  function covers(season) {
-    const out = new Uint8Array(N * N), line = SNOWLINE[season];
+  const SNOWLINE = { winter: 1640, spring: 1520, summer: 2520, autumn: 2050 };
+  function covers(season, line) {
+    const out = new Uint8Array(N * N), cold = season === 'winter' || season === 'spring';
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const c = j * N + i, h = D.h[c], f = +D.f[c], n = noise(i / 9, j / 9, 21), sl = line + (n - 0.5) * 420, tree = 1830 + (noise(i / 6, j / 6, 22) - 0.5) * 340;
       let k;
-      if (f & 1) k = K.water; else if (f & 2) k = K.ice; else if (roadCell[c]) k = K.road;
-      else if (f & 4) k = h > sl ? K.piste : K.meadow;
+      if (f & 1) k = season === 'winter' ? K.ice : K.water; // the skaters need it frozen
+      else if (f & 2) k = K.ice; else if (roadCell[c]) k = K.road;
+      else if (f & 4) k = cold || h > sl ? K.piste : K.meadow; // groomed runs keep their snow
       else if (h > tree) k = h > sl + 260 + (D.h[at(i, j - 1)] - D.h[at(i, j + 1)]) * 1.1 ? K.snow : K.rock;
       else if (i > 82 && i < 93 && h < 1700 && river[c]) k = K.sand;
       else if (clear[c] || noise(i / 5, j / 5, 23) > 0.72) k = h > sl ? K.snow : K.meadow;
@@ -39,7 +40,7 @@
 
   // ---- little geometry builder ----
   const PRIM = {
-    box: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.5, 1, 6), cone4: new T.ConeGeometry(0.5, 1, 4), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8), ball: new T.IcosahedronGeometry(0.5, 1), orb: new T.SphereGeometry(0.5, 14, 10),
+    box: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.5, 1, 6), cone4: new T.ConeGeometry(0.5, 1, 4), spike: new T.ConeGeometry(0.5, 1, 6, 1, true), spike4: new T.ConeGeometry(0.5, 1, 4, 1, true), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8), ball: new T.IcosahedronGeometry(0.5, 1), orb: new T.SphereGeometry(0.5, 14, 10),
     roof: (() => { const s = new T.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; })(),
     meeple: (() => { const s = new T.Shape(); [[-0.42, 0], [-0.1, 0], [0, 0.2], [0.1, 0], [0.42, 0], [0.24, 0.42], [0.5, 0.56], [0.44, 0.7], [0.16, 0.72], [0.19, 0.9], [0.1, 1], [-0.1, 1], [-0.19, 0.9], [-0.16, 0.72], [-0.44, 0.7], [-0.5, 0.56], [-0.24, 0.42]].forEach((p, i) => (i ? s.lineTo(...p) : s.moveTo(...p))); const g = new T.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false }); g.translate(0, 0, -0.15); return g; })()
   };
@@ -95,7 +96,7 @@
       const L = this.look = merge(BASE, look); if (tweak.ex) L.ex *= tweak.ex; if (tweak.folk) L.folkScale *= tweak.folk; if (tweak.trees !== undefined) L.density *= tweak.trees;
       this.season = season; this.small = small; this.scene = new T.Scene(); this.dyn = {}; this.trash = [];
       this.u = { uBend: { value: L.bend || 0 }, uC: { value: new T.Vector2() }, uTime: { value: 0 }, uNight: { value: 0 } };
-      this.cover = covers(season); this.mask = L.disc ? (x, z) => Math.hypot(x - HALF, z - HALF) < L.disc : () => true;
+      this.snowT = tweak.snow ?? 1; this.cover = covers(season, this.snowline()); this.mask = L.disc ? (x, z) => Math.hypot(x - HALF, z - HALF) < L.disc : () => true;
       this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 700);
       this.sun = new T.DirectionalLight(0xffffff, 1); this.amb = new T.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.sun, this.sun.target, this.amb);
       if (L.shadows) { this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); s.camera.near = 1; s.camera.far = 500; s.bias = -0.0012; s.normalBias = 0.05; s.radius = 2; }
@@ -103,6 +104,7 @@
       this.quad();
     }
 
+    snowline() { return SNOWLINE[this.season] + (1 - this.snowT) * 620; }
     // ---- materials ----
     mat(o = {}, hook) {
       const L = this.look, kind = o.kind || L.mat; delete o.kind; let m;
@@ -267,22 +269,22 @@
       this.mesh(B.geo(), this.mat({ vertexColors: true, side: T.DoubleSide }), false);
     }
     buildings() {
-      const L = this.look, p = L.pal, B = new Build(), W = new Build(), snow = this.season === 'winter' || this.season === 'spring'; this.glows = [];
-      const put = (x, z, ry, f) => { if (!this.mask(x, z)) return; const y = Math.max(this.ground(x, z), this.ground(x + 0.7, z), this.ground(x - 0.7, z)), c = Math.cos(ry), s = Math.sin(ry), tr = (O) => (k, w, h, d, a, b, e, cc, r = 0) => O.add(k, w, h, d, x - HALF + a * c + e * s, y + b, z - HALF - a * s + e * c, cc, ry + r); f(tr(B), tr(W)); };
+      const L = this.look, p = L.pal, B = new Build(), W = new Build(), U = L.unit || 1, line = this.snowline(); let snow; this.glows = [];
+      const put = (x, z, ry, f) => { if (!this.mask(x, z)) return; const y = Math.max(this.ground(x, z), this.ground(x + 0.7 * U, z), this.ground(x - 0.7 * U, z)), c = Math.cos(ry), s = Math.sin(ry), tr = (O) => (k, w, h, d, a, b, e, cc, r = 0) => O.add(k, w * U, h * U, d * U, x - HALF + (a * c + e * s) * U, y + b * U, z - HALF + (e * c - a * s) * U, cc, ry + r); snow = D.h[at(Math.floor(x), Math.floor(z))] > line; f(tr(B), tr(W)); };
       const house = (b, w, W0, H, D0, x, z, wall, roof, r = 0, rh = 0.7) => {
         b('box', W0, H + 1.6, D0, x, H / 2 - 0.8, z, wall, r); b('roof', W0 + 0.3, rh, D0 + 0.3, x, H, z, roof, r); if (snow) b('roof', (W0 + 0.3) * 0.72, rh * 0.72, D0 + 0.12, x, H + rh * 0.28 + 0.07, z, p.dust, r);
         const c = Math.cos(r), s = Math.sin(r); for (let i = -1; i < 2; i += 2) { w('box', 0.2, 0.24, 0.04, x + i * W0 * 0.22 * c + (D0 / 2 + 0.01) * s, H * 0.55, z - i * W0 * 0.22 * s + (D0 / 2 + 0.01) * c, '#fff', r); w('box', 0.04, 0.24, 0.2, x + (W0 / 2 + 0.01) * c * i, H * 0.55, z - (W0 / 2 + 0.01) * s * i, '#fff', r); }
       };
       const glow = (x, z, h, s) => this.glows.push([x, z, h, s]);
       // Timberline Lodge: stone base, two long wings and the six-sided headhouse
-      put(73, 82.6, 0, (b, w) => {
+      put(73, 82.6 + (1 - U) * 1.6, 0, (b, w) => {
         b('box', 7.4, 2.2, 1.5, 0, -0.6, 0, p.stone); house(b, w, 1.5, 1.15, 3.3, -2.35, 0.15, p.wall, p.roof, PI / 2 + 0.18, 1.15); house(b, w, 1.5, 1.15, 3.3, 2.35, 0.15, p.wall, p.roof, PI / 2 - 0.18, 1.15);
-        b('cyl', 2.5, 3.4, 2.5, 0, 0.3, 0, p.stone); b('cone', 3.1, 2.3, 3.1, 0, 3.05, 0, p.roof); if (snow) b('cone', 1.75, 1.35, 1.75, 0, 3.62, 0, p.dust); b('box', 0.55, 1.6, 0.55, 0, 4.1, 0, p.stone); b('box', 0.08, 0.7, 0.08, 0, 5.2, 0, p.dark); b('box', 0.42, 0.12, 0.12, 0, 5.4, 0, p.trim);
+        b('cyl', 2.5, 3.4, 2.5, 0, 0.3, 0, p.stone); b('cone', 3.1, 2.3, 3.1, 0, 3.05, 0, p.roof); if (snow) b('cone', 1.75, 1.35, 1.75, 0, 3.62, 0, p.dust); b('box', 0.55, 1.6, 0.55, 0, 4.1, 0, p.stone); b('box', 0.08, 0.7, 0.08, 0, 5.2, 0, p.dark); b('box', 0.6, 0.07, 0.07, 0.12, 5.55, 0, p.trim); b('box', 0.16, 0.24, 0.07, 0.4, 5.55, 0, p.trim);
         for (let i = 0; i < 6; i++) w('box', 0.26, 0.5, 0.06, Math.sin(i * PI / 3) * 1.24, 1.15, Math.cos(i * PI / 3) * 1.24, '#fff', i * PI / 3); for (let i = -4; i < 5; i++) if (Math.abs(i) > 1) w('box', 0.22, 0.26, 0.05, i * 0.8, 0.55, 0.95, '#fff');
-      }); glow(73, 83.9, 1, 5); glow(70, 83.7, 1, 3); glow(76, 83.7, 1, 3);
+      }); for (const [dx, s] of [[0, 5], [-3, 3], [3, 3]]) glow(73 + dx * U, 82.6 + (1 - U) * 1.6 + 1.3 * U, 1, s);
       put(70.8, 67.1, 0.2, (b, w) => house(b, w, 1.2, 0.6, 0.9, 0, 0, p.stone, p.roof)); glow(70.8, 67.8, 0.6, 2);
       // Meadows, Skibowl
-      put(105.5, 82.6, 0, (b, w) => { house(b, w, 1.8, 1.3, 3.2, -1.4, 0, p.wall, p.roof, PI / 2, 1); house(b, w, 1.8, 1.3, 2.6, 1.8, 0.3, p.wall, p.roof, PI / 2, 0.8); b('box', 6, 0.14, 1.2, 0, 0.1, 1.5, p.trim); }); glow(105, 84, 1, 4);
+      put(105.5, 82.6 + (1 - U) * 1.3, 0, (b, w) => { house(b, w, 1.8, 1.3, 3.2, -1.4, 0, p.wall, p.roof, PI / 2, 1); house(b, w, 1.8, 1.3, 2.6, 1.8, 0.3, p.wall, p.roof, PI / 2, 0.8); b('box', 6, 0.14, 1.2, 0, 0.1, 1.5, p.trim); }); glow(105, 84, 1, 4);
       put(22.6, 115, 0.3, (b, w) => { house(b, w, 1.7, 1, 2.2, 0, 0, p.wall, p.roof, PI / 2, 0.9); b('box', 2.6, 0.12, 0.9, 0, 0.1, 1.2, p.trim); }); glow(22.6, 116, 1, 3);
       put(113.9, 1.9, 0.4, (b, w) => house(b, w, 1.6, 0.8, 1, 0, 0, p.wall, p.roof));
       put(108.9, 18.2, 0, (b) => { b('box', 0.7, 0.5, 0.6, 0, 0.2, 0, p.stone); });
@@ -299,13 +301,13 @@
       this.mesh(B.geo(), this.mat({ vertexColors: true })); this.win = this.mat({ kind: 'basic' }); this.mesh(W.geo(), this.win, false, false);
     }
     lifts() {
-      const L = this.look, p = L.pal, B = new Build(), chairs = []; if (!this.wires) this.wires = [];
+      const L = this.look, p = L.pal, B = new Build(), chairs = [], U = L.unit || 1, r2 = Math.sqrt(U); if (!this.wires) this.wires = [];
       S.LIFTS.forEach((l) => {
-        const n = Math.max(3, Math.round(l.len / 2.6)), g = [], Y = []; for (let i = 0; i <= n; i++) { const f = i / n; g.push([l.a[0] + (l.b[0] - l.a[0]) * f, l.a[1] + (l.b[1] - l.a[1]) * f]); Y.push(this.ground(...g[i]) + 1.75); }
-        for (let i = 1; i < n; i++) Y[i] = Math.max(Y[i], (Y[i - 1] + Y[i + 1]) / 2 - 0.2); l.y = l.y || {}; this.wires.push(Y); const dx = (l.b[0] - l.a[0]) / l.len, dz = (l.b[1] - l.a[1]) / l.len, ry = Math.atan2(dx, dz);
-        g.forEach(([x, z], i) => { if (!this.mask(x, z)) return; const y = this.ground(x, z), h = Y[i] - y; B.add('box', 0.12, h, 0.12, x - HALF, y + h / 2, z - HALF, p.tower); B.add('box', 0.8, 0.08, 0.1, x - HALF, Y[i], z - HALF, p.tower, ry); if (i) { const [a, b] = g[i - 1], len = Math.hypot(l.len / n, Y[i] - Y[i - 1]); for (const s of [-0.32, 0.32]) B.add('box', 0.035, 0.035, len, (a + x) / 2 - HALF + dz * s, (Y[i] + Y[i - 1]) / 2, (b + z) / 2 - HALF - dx * s, p.dark, ry, -Math.atan2(Y[i] - Y[i - 1], l.len / n)); } });
-        for (let d = 0; d < l.len * 2; d += 2.1) chairs.push([l, d, Y]);
-        for (const e of [l.a, l.b]) if (this.mask(...e)) B.add('box', 0.62, 0.34, 0.8, e[0] - HALF, this.ground(...e) + 1.78, e[1] - HALF, p.stone, ry);
+        const n = Math.max(3, Math.round(l.len / 2.6 / r2)), g = [], Y = []; for (let i = 0; i <= n; i++) { const f = i / n; g.push([l.a[0] + (l.b[0] - l.a[0]) * f, l.a[1] + (l.b[1] - l.a[1]) * f]); Y.push(this.ground(...g[i]) + 1.75 * U); }
+        for (let i = 1; i < n; i++) Y[i] = Math.max(Y[i], (Y[i - 1] + Y[i + 1]) / 2 - 0.2 * U); l.y = l.y || {}; this.wires.push(Y); const dx = (l.b[0] - l.a[0]) / l.len, dz = (l.b[1] - l.a[1]) / l.len, ry = Math.atan2(dx, dz);
+        g.forEach(([x, z], i) => { if (!this.mask(x, z)) return; const y = this.ground(x, z), h = Y[i] - y; B.add('box', 0.12 * U, h, 0.12 * U, x - HALF, y + h / 2, z - HALF, p.tower); B.add('box', 0.8, 0.08 * U, 0.1 * U, x - HALF, Y[i], z - HALF, p.tower, ry); if (i) { const [a, b] = g[i - 1], len = Math.hypot(l.len / n, Y[i] - Y[i - 1]); for (const s of [-0.32, 0.32]) B.add('box', 0.035 * r2, 0.035 * r2, len, (a + x) / 2 - HALF + dz * s, (Y[i] + Y[i - 1]) / 2, (b + z) / 2 - HALF - dx * s, p.dark, ry, -Math.atan2(Y[i] - Y[i - 1], l.len / n)); } });
+        for (let d = 0; d < l.len * 2; d += 2.1 * r2) chairs.push([l, d, Y]);
+        for (const e of [l.a, l.b]) if (this.mask(...e)) B.add('box', 0.62 * r2, 0.34 * U, 0.8 * U, e[0] - HALF, this.ground(...e) + 1.78 * U, e[1] - HALF, p.stone, ry);
       });
       this.mesh(B.geo(), this.mat({ vertexColors: true })); const C = new Build(); C.add('box', 0.42, 0.06, 0.2, 0, -0.62, 0, p.dark).add('box', 0.42, 0.26, 0.05, 0, -0.48, -0.1, p.dark).add('box', 0.04, 0.62, 0.04, 0, -0.3, -0.1, p.dark);
       this.dyn.chairs = this.inst(C.geo(), this.mat({ vertexColors: true }), chairs.length, false, true); this.chairList = chairs;
@@ -350,11 +352,11 @@
     air() {
       const L = this.look, p = L.pal, g = new Build(); this.cl = [];
       if (L.clouds === 'ball') g.add('orb', 6, 2.6, 4, 0, 0, 0, '#fff').add('orb', 4, 2.8, 3.4, 2.6, 0.7, 0.4, '#fff').add('orb', 4, 2, 3, -2.8, -0.1, -0.3, '#fff'); else if (L.clouds === 'flat') g.add('cyl', 9, 0.3, 5, 0, 0, 0, '#fff').add('cyl', 6, 0.3, 4, 3, 0.6, 0.5, '#fff').add('cyl', 5, 0.3, 3, -3, 0.7, -0.5, '#fff'); else g.add('box', 7, 1.5, 4, 0, 0, 0, '#fff').add('box', 4, 1.5, 3, 1, 1.2, 0.4, '#fff').add('box', 4, 1.2, 3, -3.2, -0.3, -0.8, '#fff').add('box', 3, 1.2, 2, 4, -0.2, 1, '#fff');
-      if (L.clouds !== 'none') { this.cloudM = this.mat({ vertexColors: true, color: p.cloud, transparent: true, opacity: 0.94 }); this.dyn.cloud = this.inst(g.geo(), this.cloudM, 16, false, true); }
+      if (L.clouds !== 'none') { this.cloudM = this.mat({ vertexColors: true, color: p.cloud, transparent: true, opacity: L.unit ? 0.8 : 0.94 }); this.dyn.cloud = this.inst(g.geo(), this.cloudM, 16, false, true); }
       const pg = new Build(); pg.add(L.clouds === 'ball' ? 'orb' : 'box', 1, 1, 1, 0, 0, 0, '#fff'); this.dyn.puff = this.inst(pg.geo(), this.mat({ vertexColors: true, color: p.cloud }), 30, false, true);
       // snow, rain or whatever this look rains
       const n = this.small ? 900 : 1800, sd = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) sd[i] = rnd(i, 70); const pg2 = new T.BufferGeometry(); pg2.setAttribute('position', new T.BufferAttribute(sd, 3));
-      this.fall = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: this.u.uTime, box: { value: 100 }, c: { value: new T.Vector3() }, px: { value: 3 }, wind: { value: 0.3 }, amt: { value: 0 }, v: { value: 0.1 }, tint: { value: col(L.flake || '#ffffff') }, rain: { value: 0 }, up: { value: L.bubbles ? -1 : 1 } }, vertexShader: 'uniform float uTime,box,px,wind,amt,v,up; uniform vec3 c; varying float a; void main(){ vec3 p=position; float k=fract(p.x*37.+p.z*91.); p.y=fract(p.y-up*uTime*v*(.6+k*.8)); p.x=fract(p.x+uTime*v*wind+sin(uTime*.7+k*40.)*.006); vec3 w=(p-.5)*box+c; a=step(k,amt); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_PointSize=a*px*(.6+k); }', fragmentShader: `uniform vec3 tint; uniform float rain; varying float a; void main(){ if(a<.5) discard; vec2 q=gl_PointCoord-.5; ${L.bubbles ? 'float r=length(q); if(r>.5||r<.34) discard;' : L.squareFlakes ? '' : 'if(length(q)>.5) discard;'} if(rain>.5&&abs(q.x)>.12) discard; gl_FragColor=vec4(tint,.85); }` });
+      this.fall = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: this.u.uTime, box: { value: 100 }, c: { value: new T.Vector3() }, px: { value: 3 }, wind: { value: 0.3 }, amt: { value: 0 }, v: { value: 0.1 }, tint: { value: col(L.flake || '#ffffff') }, rain: { value: 0 }, up: { value: L.bubbles ? -1 : 1 } }, vertexShader: `uniform float uTime,box,px,wind,amt,v,up; uniform vec3 c; varying float a; void main(){ vec3 p=position; float k=fract(p.x*37.+p.z*91.); p.y=fract(p.y-up*uTime*v*(.6+k*.8)); p.x=fract(p.x+uTime*v*wind+sin(uTime*.7+k*40.)*.006); vec3 w=(p-.5)*box+c; vec4 e=viewMatrix*vec4(w,1.); a=step(k,amt)*${L.always ? '1.' : 'mix(.35,1.,smoothstep(5.,17.,w.y))*smoothstep(-.12,.3,(c.y*viewMatrix[1][2]+c.x*viewMatrix[0][2]+c.z*viewMatrix[2][2]+viewMatrix[3][2]-e.z)/box)'}; gl_Position=projectionMatrix*e; gl_PointSize=step(.03,a)*px*(.6+k); }`, fragmentShader: `uniform vec3 tint; uniform float rain; varying float a; void main(){ if(a<.03) discard; vec2 q=gl_PointCoord-.5; ${L.bubbles ? 'float r=length(q); if(r>.5||r<.34) discard;' : L.squareFlakes ? '' : 'if(length(q)>.5) discard;'} if(rain>.5&&abs(q.x)>.12) discard; gl_FragColor=vec4(tint,${L.always ? '.85' : '.6*a'}); }` });
       this.fallPts = new T.Points(pg2, this.fall); this.fallPts.frustumCulled = false; this.fallPts.renderOrder = 5; this.scene.add(this.fallPts); this.trash.push(pg2, this.fall);
       // lights that glow after dark
       const m = 200, gg = new T.BufferGeometry(); gg.setAttribute('position', new T.BufferAttribute(new Float32Array(m * 3), 3).setUsage(T.DynamicDrawUsage)); gg.setAttribute('s', new T.BufferAttribute(new Float32Array(m), 1).setUsage(T.DynamicDrawUsage));
@@ -364,7 +366,7 @@
     quad() {
       this.pu = { tC: { value: null }, tD: { value: null }, res: { value: new T.Vector2() }, time: this.u.uTime, night: this.u.uNight, dusk: { value: 0 }, stormy: { value: 0 }, zoom: { value: 1 }, dpr: { value: 1 }, skyA: { value: col('#fff') }, skyB: { value: col('#fff') }, inv: { value: new T.Matrix4() }, center: { value: new T.Vector3() } };
       const m = new T.ShaderMaterial({ uniforms: this.pu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: HELP + this.look.glsl + '\nvoid main(){ float d=dep(vUv); vec3 c=tex(vUv); gl_FragColor=vec4(look(vUv,c,d),1.); }' });
-      const bg = new T.ShaderMaterial({ uniforms: this.pu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: HELP + `void main(){ vec3 c=mix(skyB,skyA,smoothstep(0.,1.,vUv.y)); ${this.look.skyGlsl || 'vec2 q=vUv*res/dpr/3.; float s=step(.9972,hash(floor(q)))*night*(1.-stormy); c+=s*(.4+.6*hash(floor(q)+7.));'} gl_FragColor=vec4(c,1.); }` });
+      const bg = new T.ShaderMaterial({ uniforms: this.pu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: HELP + (this.look.skyFn || '') + `void main(){ vec3 c=mix(skyB,skyA,smoothstep(0.,1.,vUv.y)); ${this.look.skyGlsl || 'vec2 q=vUv*res/dpr/3.; float s=step(.9972,hash(floor(q)))*night*(1.-stormy); c+=s*(.4+.6*hash(floor(q)+7.));'} gl_FragColor=vec4(c,1.); }` });
       const g = new T.PlaneGeometry(2, 2); this.post = new T.Scene(); const pm = new T.Mesh(g, m); pm.frustumCulled = false; this.post.add(pm); const b = new T.Mesh(g, bg); b.frustumCulled = false; b.renderOrder = -10; this.scene.add(b); this.pcam = new T.Camera(); this.trash.push(m, bg, g);
     }
 
@@ -372,52 +374,52 @@
     set(o, i, x, y, z, ry, s, rx = 0, rz = 0, sy = s) { const m = World.m; World.e.set(rx, ry, rz, 'YXZ'); World.q.setFromEuler(World.e); m.compose(World.v.set(x - HALF, y, z - HALF), World.q, World.s.set(s, sy, s)); o.setMatrixAt(i, m); }
     update(f) { // f: { t, sec, view, cx, cz, az, pitch, env, people, objs, beasts, held }
       const L = this.look, e = f.env, d = this.dyn; let sec = f.sec; if (L.fps) sec = Math.floor(sec * L.fps) / L.fps; const u = this.u; u.uTime.value = sec % 10000; u.uNight.value = e.night; u.uC.value.set(f.cx - HALF, f.cz - HALF);
-      const zs = clamp(f.view / 26, 1, 1.9) * L.folkScale, far = f.view > 60, tick = L.fps ? S.h32(Math.floor(sec * L.fps), 3) % 100 / 100 : 0;
+      const zs = this.zs = (L.zs ? L.zs(f.view) : clamp(f.view / 26, 1, 1.9)) * L.folkScale, U = L.unit || 1, gk = U < 1 ? zs * 1.3 : 1, r2 = Math.sqrt(U), far = f.view > 60, tick = L.fps ? S.h32(Math.floor(sec * L.fps), 3) % 100 / 100 : 0;
       let cars = 0, dogs = 0, hearts = 0, fires = 0, men = 0, lan = 0; const G = this.glowPts.geometry.attributes; let gl = 0; const glow = (x, y, z, s) => { if (gl < 200) { G.position.setXYZ(gl, ...this.bend(x - HALF, y, z - HALF)); G.s.setX(gl++, s); } };
       this.pos = this.pos || [];
       f.people.forEach((s, i) => {
         const p = S.people[i]; let hide = s.inside || s.mode === 'drive' || !this.mask(s.x, s.z), x = s.x, z = s.z, gy = this.ground(x, z), rx = 0, rz = 0, bob = 0;
-        if (s.mode === 'lift') { gy = this.wireY(this.wires[S.LIFTS.indexOf(s.lift)], s.f) - 0.62 - 0.32 * zs; rx = 0; }
+        if (s.mode === 'lift') { gy = this.wireY(this.wires[S.LIFTS.indexOf(s.lift)], s.f) - (U < 1 ? 0.94 * zs : 0.62 + 0.32 * zs); rx = 0; }
         else if (s.mode === 'walk') bob = Math.abs(Math.sin(sec * 7 + i)) * 0.09; else if (s.mode === 'ski') { rz = s.lean * 0.32; rx = 0.18; } else if (s.mode === 'sit') bob = -0.14; else if (s.mode === 'skate') rz = Math.sin(sec * 3 + i) * 0.18; else bob = Math.max(0, Math.sin(sec * 2.2 + i * 2)) * 0.03;
-        const o = this.ys[i]; let y = Number.isNaN(o) || Math.abs(o - gy) > 5 || L.fps ? gy : o + (gy - o) * 0.3; this.ys[i] = y; if (f.held === i) { y += 1.6 + Math.sin(sec * 5) * 0.1; rz = Math.sin(sec * 9) * 0.3; }
+        const o = this.ys[i]; let y = Number.isNaN(o) || Math.abs(o - gy) > 5 || L.fps ? gy : o + (gy - o) * 0.3; this.ys[i] = y; if (f.held === i) { y += (1.6 + Math.sin(sec * 5) * 0.1) * zs; rz = Math.sin(sec * 9) * 0.3; }
         y += bob * zs + s.up; const k = hide ? 0 : zs * p.h, ry = s.dir + (tick - 0.5) * (L.fps ? 0.25 : 0); this.pos[i] = hide ? null : [x, y, z];
         for (const q of ['legs', 'body', 'head', 'hat']) if (d[q]) this.set(d[q], i, x, y, z, ry, k, rx, rz);
         const on = s.mode === 'ski' || s.mode === 'lift' || (s.act === 'ski' && s.mode === 'stand'); this.set(d.skis, i, x, y, z, ry, on && !p.board ? k : 0, rx, rz); this.set(d.board, i, x, y, z, ry + (s.mode === 'ski' ? 0.5 : 0), on && p.board ? k : 0, rx, rz);
-        if (s.mode === 'drive' && cars < 60 && this.mask(x, z)) { this.set(d.car, cars++, x, y, z, s.dir, zs * 0.9); glow(x + Math.sin(s.dir) * 1.1, y + 0.3, z + Math.cos(s.dir) * 1.1, 2.6 * zs * e.night); this.pos[i] = [x, y, z]; }
+        if (s.mode === 'drive' && cars < 60 && this.mask(x, z)) { this.set(d.car, cars++, x, y, z, s.dir, zs * 0.9); glow(x + Math.sin(s.dir) * 1.1 * zs, y + 0.3 * zs, z + Math.cos(s.dir) * 1.1 * zs, 2.6 * zs * e.night); this.pos[i] = [x, y, z]; }
         if (p.dog && dogs < 40 && !hide && s.mode !== 'lift') { const a = s.dir + 2.4, r = 0.55 * zs, dx = x + Math.sin(a) * r, dz = z + Math.cos(a) * r; this.set(d.dog, dogs++, dx, this.ground(dx, dz) + Math.abs(Math.sin(sec * 9 + i)) * 0.08, dz, s.dir + Math.sin(sec + i) * 0.4, zs * 0.95); }
         if (s.heart && hearts < 60 && s.mode === 'stand' && i % 2 === (f.people[s.seg.other] ? (i < s.seg.other ? i % 2 : 2) : 0)) { const q = (sec * 0.5 + i * 0.37) % 1; this.set(d.heart, hearts++, x + 0.3, y + zs * (1.15 + q * 0.8), z, f.az, zs * (0.5 + Math.sin(q * PI) * 0.7)); }
         if (s.climb && !hide) glow(x, y + 0.9 * zs, z, 2.2 * zs * e.night); if (s.act === 'fire' && !hide && fires < 2) { /* fires are placed below */ }
       });
-      const campfire = (x, z, s = 1) => { if (fires < 24 && this.mask(x, z)) { const y = this.ground(x, z), w = 1 + Math.sin(sec * 13 + x) * 0.12; this.set(d.fire, fires++, x, y, z, 0, s * zs, 0, 0, s * zs * w); glow(x, y + 0.5, z, 7 * w * (0.35 + 0.65 * e.night)); } };
+      const campfire = (x, z, s = 1) => { if (fires < 24 && this.mask(x, z)) { const y = this.ground(x, z), w = 1 + Math.sin(sec * 13 + x) * 0.12; this.set(d.fire, fires++, x, y, z, 0, s * zs, 0, 0, s * zs * w); glow(x, y + 0.5 * zs, z, 7 * gk * w * (0.35 + 0.65 * e.night)); } };
       const m = S.clock(f.t).min; if (m > 1030 || m < 60) { campfire(S.P.trillium.x + 1.8, S.P.trillium.z + 1); campfire(S.P.lodge.x + 1.8, S.P.lodge.z + 1); }
       let balls = 0; for (const o of f.objs) {
         if (o.k === 'fire') campfire(o.x, o.z, 1.1); if (o.k === 'snowman' && men < 40) this.set(d.snowman, men++, o.x, this.ground(o.x, o.z), o.z, o.r || 0, zs * 1.1 * Math.min(1, (f.sec - (o.s || -9)) * 3 + 0.1));
-        if (o.k === 'lantern' && lan < 40) { const a = (f.t - o.t) / 1000; const y = this.ground(o.x, o.z) + 1 + a * 0.55, x = o.x + Math.sin(a * 0.3) * 1.5; if (a < 150) { this.set(d.lantern, lan++, x, y, o.z, a * 0.2, zs); glow(x, y, o.z, 5 * (0.3 + 0.7 * e.night)); } }
+        if (o.k === 'lantern' && lan < 40) { const a = (f.t - o.t) / 1000; const y = this.ground(o.x, o.z) + 1 + a * 0.55, x = o.x + Math.sin(a * 0.3) * 1.5; if (a < 150) { this.set(d.lantern, lan++, x, y, o.z, a * 0.2, zs); glow(x, y, o.z, 5 * gk * (0.3 + 0.7 * e.night)); } }
         if (o.k === 'ball' && balls < 90) { const a = f.sec - o.s, D0 = 0.55; if (a < D0) { const q = a / D0; this.set(d.ball, balls++, o.x0 + (o.x - o.x0) * q, o.y0 + (o.y - o.y0) * q + Math.sin(q * PI) * f.view * 0.12, o.z0 + (o.z - o.z0) * q, 0, zs); } else if (a < D0 + 0.5) for (let i = 0; i < 7 && balls < 90; i++) { const q = a - D0, w = i * 0.9; this.set(d.ball, balls++, o.x + Math.cos(w) * q * 3 * zs, o.y + q * 2.6 - q * q * 7 + 0.2, o.z + Math.sin(w) * q * 3 * zs, 0, zs * (0.5 - q) * 1.3); } }
       }
       // snowcats groom the runs after closing
-      let cats = 0; if (this.season !== 'summer' && (m > 1080 || m < 420)) for (const [i, n] of [[0, 'Magic Mile'], [1, 'Palmer'], [2, 'Cascade Express'], [3, "Molly's"]]) { const l = S.LIFTS.find((q) => q.n === n), q = (sec * 0.012 + i * 0.3) % 2, g = q > 1 ? 2 - q : q, x = l.a[0] + (l.b[0] - l.a[0]) * g + 1.6, z = l.a[1] + (l.b[1] - l.a[1]) * g; if (!this.mask(x, z)) continue; const y = this.ground(x, z), dr = Math.atan2(l.b[0] - l.a[0], l.b[1] - l.a[1]) + (q > 1 ? PI : 0); this.set(d.cat, cats++, x, y, z, dr, zs * 0.9); glow(x + Math.sin(dr) * 1.6, y + 0.4, z + Math.cos(dr) * 1.6, 5 * e.night); }
-      if (e.night > 0.05) for (const [x, z, h, s] of this.glows) if (this.mask(x, z)) glow(x, this.ground(x, z) + h, z, s * 1.8 * e.night);
-      this.chairList.forEach(([l, o, Y], i) => { const w = (o + sec * 0.42) % (l.len * 2), up = w < l.len, q = up ? w / l.len : 2 - w / l.len, dx = (l.b[0] - l.a[0]) / l.len, dz = (l.b[1] - l.a[1]) / l.len, sd = up ? 0.32 : -0.32, x = l.a[0] + dx * l.len * q + dz * sd, z = l.a[1] + dz * l.len * q - dx * sd; this.set(d.chairs, i, x, this.wireY(Y, q), z, Math.atan2(dx, dz) + (up ? 0 : PI), this.mask(x, z) ? 1.15 : 0); });
+      let cats = 0; if (this.season !== 'summer' && (m > 1080 || m < 420)) for (const [i, n] of [[0, 'Magic Mile'], [1, 'Palmer'], [2, 'Cascade Express'], [3, "Molly's"]]) { const l = S.LIFTS.find((q) => q.n === n), q = (sec * 0.012 + i * 0.3) % 2, g = q > 1 ? 2 - q : q, x = l.a[0] + (l.b[0] - l.a[0]) * g + 1.6, z = l.a[1] + (l.b[1] - l.a[1]) * g; if (!this.mask(x, z)) continue; const y = this.ground(x, z), dr = Math.atan2(l.b[0] - l.a[0], l.b[1] - l.a[1]) + (q > 1 ? PI : 0); this.set(d.cat, cats++, x, y, z, dr, zs * 0.9); glow(x + Math.sin(dr) * 1.6 * zs, y + 0.4 * zs, z + Math.cos(dr) * 1.6 * zs, 5 * gk * e.night); }
+      if (e.night > 0.05) for (const [x, z, h, s] of this.glows) if (this.mask(x, z)) glow(x, this.ground(x, z) + h * U, z, s * 1.8 * U * e.night);
+      this.chairList.forEach(([l, o, Y], i) => { const w = (o + sec * 0.42) % (l.len * 2), up = w < l.len, q = up ? w / l.len : 2 - w / l.len, dx = (l.b[0] - l.a[0]) / l.len, dz = (l.b[1] - l.a[1]) / l.len, sd = up ? 0.32 : -0.32, x = l.a[0] + dx * l.len * q + dz * sd, z = l.a[1] + dz * l.len * q - dx * sd; this.set(d.chairs, i, x, this.wireY(Y, q), z, Math.atan2(dx, dz) + (up ? 0 : PI), this.mask(x, z) ? (U < 1 ? zs * 1.15 : 1.15) : 0); });
       const cnt = { car: cars, dog: dogs, heart: hearts, fire: fires, snowman: men, lantern: lan, ball: balls, cat: cats }; for (const k in cnt) d[k].count = cnt[k];
       // clouds and steam from the crater
       if (d.cloud) { const n = f.view < 26 ? 0 : Math.round(3 + e.cloud * 9); d.cloud.count = n; for (let i = 0; i < n; i++) { const x = ((rnd(i, 71) * 260 + sec * (0.25 + e.wind * 0.015) * (0.6 + rnd(i, 72))) % 260) - 46, z = rnd(i, 73) * 190 - 11, s = (0.8 + rnd(i, 74) * 1.1) * clamp((130 - Math.abs(x - HALF)) / 30, 0, 1); this.set(d.cloud, i, x, 40 * L.ex / 1.5 + rnd(i, 75) * 14 + (L.disc ? -6 : 0), z, L.clouds === 'block' ? 0 : f.az + (rnd(i, 76) - 0.5) * 0.7, this.mask(x, z) ? s : 0); } }
-      let pf = 0; const puff = (x, z, h, n, s) => { const y = this.ground(x, z) + h; if (this.mask(x, z)) for (let i = 0; i < n; i++) { const q = (sec * 0.12 + i / n) % 1; this.set(d.puff, pf++, x + q * (1 + e.wind * 0.08) + Math.sin(i * 3 + sec) * 0.2, y + q * 3.4, z + Math.sin(i * 7) * 0.3, q * 2, s * (0.3 + q) * (1 - q * q)); } }; puff(78, 43, 0, 10, 1.7); puff(73, 82.6, 4.7, 8, 0.8); puff(27.6, 111.4, 1.5, 5, 0.6); d.puff.count = pf;
+      let pf = 0; const puff = (x, z, h, n, s) => { const y = this.ground(x, z) + h * U; if (this.mask(x, z)) for (let i = 0; i < n; i++) { const q = (sec * 0.12 + i / n) % 1; this.set(d.puff, pf++, x + (q * (1 + e.wind * 0.08) + Math.sin(i * 3 + sec) * 0.2) * r2, y + q * 3.4 * r2, z + Math.sin(i * 7) * 0.3 * r2, q * 2, s * U * (0.3 + q) * (1 - q * q)); } }; puff(78, 43, 0, 10, 1.7); puff(73, 82.6, 4.7, 8, 0.8); puff(27.6, 111.4, 1.5, 5, 0.6); d.puff.count = pf;
       if (this.fish) { for (let i = 0; i < 150; i++) { const s = Math.floor(i / 25), a = sec * 0.09 * (s % 2 ? 1 : -1) + s * 1.05, r = 34 + s * 7, x = HALF + Math.cos(a) * r + (rnd(i, 81) - 0.5) * 11 + Math.sin(sec * 0.8 + i) * 0.5, z = HALF + 8 + Math.sin(a) * r * 0.8 + (rnd(i, 82) - 0.5) * 9; this.set(this.fish, i, x, this.bil(clamp(x, 0, N), clamp(z, 0, N)) + 7 + rnd(i, 83) * 6, z, -a - PI / 2 * (s % 2 ? 1 : -1) + Math.sin(sec * 6 + i) * 0.2, 0.9 + rnd(i, 84) * 0.8); } this.fish.instanceMatrix.needsUpdate = true; }
       // things that should not exist
       this.beam.visible = false; this.bpos = []; for (const k in this.beast) this.beast[k].visible = false;
-      for (const c of f.beasts) { const o = this.beast[c.id]; if (!c.on || !this.mask(c.x, c.z)) continue; let y = this.ground(c.x, c.z), s = 1.15 * clamp(f.view / 40, 1, 1.9); o.rotation.set(0, c.dir, Math.sin(sec * 4) * (c.id === 'ufo' || c.id === 'nessie' ? 0 : 0.07)); if (c.id === 'ufo') { y = Math.max(y + 9, 34 * L.ex / 1.5) + Math.sin(sec) * 0.6; o.rotation.y = sec; this.beam.visible = true; this.beam.position.set(c.x - HALF, y, c.z - HALF); this.beam.scale.setScalar(s); glow(c.x, y - 1, c.z, 9); } if (c.id === 'nessie') { y += Math.sin(sec * 0.8) * 0.35 - 0.1; o.rotation.y = c.dir - PI / 2; s *= 1.05; } if (c.id !== 'ufo') glow(c.x + Math.sin(c.dir) * 0.5, y + 2 * s, c.z + Math.cos(c.dir) * 0.5, 2.2 * e.night); o.position.set(c.x - HALF, y, c.z - HALF); o.scale.setScalar(s); o.visible = true; this.bpos.push([c.id, c.x, y + 1.2 * s, c.z]); }
+      for (const c of f.beasts) { const o = this.beast[c.id]; if (!c.on || !this.mask(c.x, c.z)) continue; let y = this.ground(c.x, c.z), s = U < 1 ? zs * 2 : 1.15 * clamp(f.view / 40, 1, 1.9); o.rotation.set(0, c.dir, Math.sin(sec * 4) * (c.id === 'ufo' || c.id === 'nessie' ? 0 : 0.07)); if (c.id === 'ufo') { y = (U < 1 ? y + 3.4 * Math.max(1, s) : Math.max(y + 9, 34 * L.ex / 1.5)) + Math.sin(sec) * 0.6; o.rotation.y = sec; this.beam.visible = true; this.beam.position.set(c.x - HALF, y, c.z - HALF); this.beam.scale.setScalar(s); glow(c.x, y - s, c.z, 9 * gk); } if (c.id === 'nessie') { y += (Math.sin(sec * 0.8) * 0.35 - 0.1) * (U < 1 ? s : 1); o.rotation.y = c.dir - PI / 2; s *= 1.05; } if (c.id !== 'ufo') glow(c.x + Math.sin(c.dir) * 0.5, y + 2 * s, c.z + Math.cos(c.dir) * 0.5, 2.2 * gk * e.night); o.position.set(c.x - HALF, y, c.z - HALF); o.scale.setScalar(s); o.visible = true; this.bpos.push([c.id, c.x, y + 1.2 * s, c.z]); }
       for (const k in d) { d[k].instanceMatrix.needsUpdate = true; } G.position.needsUpdate = G.s.needsUpdate = true; this.glowPts.geometry.setDrawRange(0, gl);
 
       // light
-      const K2 = L.sky, day = 1 - e.night, el = Math.max(e.night > 0.6 ? 0.8 : 0.52, Math.abs(e.alt)), az = e.night > 0.6 ? 2.4 : e.az, over = e.cloud * 0.55 * day;
+      const K2 = L.sky, day = 1 - e.night, el = Math.max(e.night > 0.6 ? 0.8 : L.minSun || 0.52, Math.abs(e.alt)), az = e.night > 0.6 ? 2.4 : e.az, over = e.cloud * 0.55 * day;
       const sc = col(K2.sun).lerp(col(K2.dusky), e.dusk * 0.8).lerp(col(K2.moon), e.night), pw = (2.15 * (1 - over) * (1 - 0.72 * e.night) * L.sunPower + 0.12) * 1.05;
-      this.sun.color.copy(sc); this.sun.intensity = pw; const ac = col(K2.amb).lerp(col(K2.dusky), e.dusk * 0.35).lerp(col(K2.ambNight), e.night); this.amb.color.copy(ac); this.amb.groundColor.copy(ac).multiplyScalar(0.72); this.amb.intensity = PI * (L.ambient + over * 0.24) * (1 + 0.12 * e.night);
+      this.sun.color.copy(sc); this.sun.intensity = pw; const ac = col(K2.amb).lerp(col(K2.dusky), e.dusk * 0.35).lerp(col(K2.ambNight), e.night); this.amb.color.copy(ac); this.amb.groundColor.copy(ac).multiplyScalar(0.72); this.amb.intensity = PI * (L.ambient + over * 0.24) * (1 + (L.nightLift || 0.12) * e.night);
       const tx = f.cx - HALF, tz = f.cz - HALF, ty = L.bend ? this.ground(f.cx, f.cz) * clamp(1 - f.view / 60, 0, 1) : this.bil(clamp(f.cx, 0, N), clamp(f.cz, 0, N)) * clamp(1.25 - f.view / 80, 0, 1) + (L.disc ? 12 : L.bend ? -27 : 14) * clamp(f.view / 80, 0, 1);
-      const r = clamp(f.view * 1.7, 22, 130); this.sun.target.position.set(tx, ty, tz); this.sun.position.set(tx + Math.sin(az) * Math.cos(el) * 220, ty + Math.sin(el) * 220, tz - Math.cos(az) * Math.cos(el) * 220); const sh = this.sun.shadow.camera; if (sh.right !== r) { sh.left = sh.bottom = -r; sh.right = sh.top = r; sh.updateProjectionMatrix(); }
+      const r = clamp(f.view * 1.7, U < 1 ? 4 : 22, 130); this.sun.target.position.set(tx, ty, tz); this.sun.position.set(tx + Math.sin(az) * Math.cos(el) * 220, ty + Math.sin(el) * 220, tz - Math.cos(az) * Math.cos(el) * 220); const sh = this.sun.shadow.camera; if (sh.right !== r) { sh.left = sh.bottom = -r; sh.right = sh.top = r; sh.updateProjectionMatrix(); }
       const g3 = (a) => { const q = K2[a]; return q; }, sky = (i) => { const c = col(g3('day')[i]).lerp(col(g3('dusk')[i]), e.dusk).lerp(col(g3('night')[i]), e.night); if (!L.fixedSky) c.lerp(col(K2.grey || '#aab4c2').multiplyScalar(1 - 0.72 * e.night), e.cloud * 0.5 * (1 - e.dusk * 0.5)); return c; }; this.pu.skyA.value.copy(sky(0)); this.pu.skyB.value.copy(sky(1));
       if (!L.fixedWindows) this.win.color.copy(col(L.pal.dark)).lerp(col(L.pal.window), clamp(e.night * 1.4 + e.dusk * 0.6 + e.cloud * 0.35, 0, 1)); else this.win.color.set(L.pal.window); this.glowM.uniforms.k.value = L.glowK ?? 0.75;
-      const W = f.fall ?? Math.max(e.snow, e.rain); this.fall.uniforms.amt.value = L.always ? 1 : W > 0 ? clamp(0.25 + W, 0, 1) : 0; this.fall.uniforms.rain.value = !L.always && e.rain > e.snow ? 1 : 0; this.fall.uniforms.v.value = (e.rain > e.snow && !L.always ? 0.6 : 0.07) * (L.fallSpeed || 1); this.fall.uniforms.wind.value = 0.3 + e.wind * 0.04;
+      const W = f.fall ?? Math.max(e.snow, e.rain); this.fall.uniforms.amt.value = L.always ? 1 : W > 0 ? clamp(0.12 + W * 0.4, 0, 1) : 0; this.fall.uniforms.rain.value = !L.always && e.rain > e.snow ? 1 : 0; this.fall.uniforms.v.value = (e.rain > e.snow && !L.always ? 0.6 : 0.07) * (L.fallSpeed || 1); this.fall.uniforms.wind.value = 0.3 + e.wind * 0.04;
       this.pu.dusk.value = e.dusk; this.pu.stormy.value = e.cloud; Object.assign(this.view_ || (this.view_ = {}), { v: f.view, tx, ty, tz, az: f.az + (L.azFix ?? 0), pitch: f.pitch });
     }
     camera(w, h) {
@@ -430,12 +432,12 @@
       const L = this.look, k = dpr / (L.res > 1 ? L.res * dpr : 1), rw = Math.max(1, Math.round(w * k)), rh = Math.max(1, Math.round(h * k));
       if (!this.rt || this.rt.width !== rw || this.rt.height !== rh) { if (this.rt) this.rt.dispose(); const nf = L.res > 1 ? T.NearestFilter : T.LinearFilter, dt = new T.DepthTexture(rw, rh, T.UnsignedIntType); this.rt = new T.WebGLRenderTarget(rw, rh, { samples: L.res > 1 || L.noAA ? 0 : 4, minFilter: nf, magFilter: nf, depthTexture: dt }); }
       const c = this.camera(w, h), p = this.pu; this.inv = this.inv || new T.Matrix4(); p.inv.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse); p.res.value.set(rw, rh); p.zoom.value = this.hh; p.dpr.value = k; p.tC.value = this.rt.texture; p.tD.value = this.rt.depthTexture; p.center.value.set(...this.project(HALF, this.look.disc ? 20 : 0, HALF, 1, 1));
-      const ppu = rh / this.hh / 2; this.glowM.uniforms.ppu.value = ppu; this.fall.uniforms.px.value = clamp(ppu * 0.32, 2 * k, 9 * k); this.fall.uniforms.box.value = this.hh * 4.4; this.fall.uniforms.c.value.set(this.view_.tx, this.view_.ty, this.view_.tz); if (this.cloudMat) this.cloudMat.uniforms.px.value = Math.max(1.2 * k, ppu * 0.3);
+      const ppu = rh / this.hh / 2; this.glowM.uniforms.ppu.value = ppu; this.fall.uniforms.px.value = L.always ? clamp(ppu * 0.32, 2 * k, 9 * k) : clamp(ppu * 0.16, 1.6 * k, 4 * k); this.fall.uniforms.box.value = this.hh * 4.4; this.fall.uniforms.c.value.set(this.view_.tx, this.view_.ty, this.view_.tz); if (this.cloudMat) this.cloudMat.uniforms.px.value = Math.max(1.2 * k, ppu * 0.3);
       R.shadowMap.needsUpdate = shadows && L.shadows; R.setRenderTarget(this.rt); R.setScissorTest(false); R.setViewport(0, 0, rw, rh); R.clear(); R.render(this.scene, c); R.setRenderTarget(null);
       R.setViewport(x, y, w, h); R.setScissor(clipX, y, clipW, h); R.setScissorTest(true); R.render(this.post, this.pcam); R.setScissorTest(false);
     }
     dispose() { this.trash.forEach((o) => o.dispose && o.dispose()); if (this.grad) this.grad.dispose(); if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } this.sun.dispose(); }
   }
   World.m = new T.Matrix4(); World.q = new T.Quaternion(); World.e = new T.Euler(); World.v = new T.Vector3(); World.s = new T.Vector3();
-  window.WORLD = { World, K, HALF };
+  window.WORLD = { World, K, HALF, Build };
 })();

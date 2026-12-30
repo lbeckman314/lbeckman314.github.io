@@ -22,6 +22,9 @@ header h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 700; color: var(--in
 @media (hover: hover) { #tools button:hover::after { opacity: 1; } }
 #tools button.say::after { opacity: 1; }
 
+#turn { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(318px + env(safe-area-inset-top, 0px)); background: var(--paper); border-radius: 14px; padding: 5px; display: grid; gap: 4px; }
+#turn button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; } #turn button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+
 footer { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 0 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 footer > * { pointer-events: auto; }
 #gossip { background: var(--ink); color: var(--paper); font-weight: 400; font-size: 14px; border-radius: 10px; padding: 8px 14px; max-width: min(560px, 100%); min-height: 36px; text-align: center; }
@@ -74,4 +77,4 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
   header h1 { font-size: 24px; } #card { top: auto; bottom: 190px; }
   #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } .t b { font-size: 18px; } .t span { font-size: 13px; }
 }
-@media (max-height: 520px) { #gossip { display: none; } #tools { flex-direction: row; } #card { top: 90px; max-height: calc(100vh - 170px); overflow: auto; } }
+@media (max-height: 520px) { #gossip { display: none; } #tools { flex-direction: row; } #turn { top: 72px; } #card { top: 90px; max-height: calc(100vh - 170px); overflow: auto; } }
