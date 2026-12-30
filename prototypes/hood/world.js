@@ -113,14 +113,14 @@
     snowline() { return SNOWLINE[this.season] + (1 - this.snowT) * 620; }
     // ---- materials ----
     mat(o = {}, hook) {
-      const L = this.look, kind = o.kind || L.mat; delete o.kind; let m;
+      const L = this.look, kind = o.kind || L.mat, room = o.room, grain = L.grain && !o.plain && (kind === 'lambert' || !kind); delete o.kind; delete o.plain; delete o.room; let m;
       if (kind === 'basic') m = new T.MeshBasicMaterial(o);
       else if (kind === 'toon') { if (!this.grad) { const s = L.toonSteps || [110, 200, 255]; this.grad = new T.DataTexture(new Uint8Array(s), s.length, 1, T.RedFormat); this.grad.needsUpdate = true; } m = new T.MeshToonMaterial({ gradientMap: this.grad, ...o }); }
       else if (kind === 'phong') m = new T.MeshPhongMaterial({ shininess: L.shine || 60, specular: L.spec || 0x555555, ...o });
       else m = new T.MeshLambertMaterial(o);
       const bend = !!L.bend;
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, this.u);
+        Object.assign(s.uniforms, this.u, grain ? GRAIN.uniforms() : null);
         s.vertexShader = 'uniform float uBend; uniform vec2 uC; varying vec3 vW; varying vec3 vN2; varying vec2 vU;\n' + s.vertexShader.replace('#include <project_vertex>', `
           vec4 w4=vec4(transformed,1.); vec3 nn=normal;
           #ifdef USE_INSTANCING
@@ -130,9 +130,9 @@
           ${bend ? 'vec2 q=w4.xz-uC; float l=length(q)+1e-4, th=min(l/uBend,3.); q/=l; w4.xyz=vec3(q.x*sin(th)*(uBend+w4.y)+uC.x,cos(th)*(uBend+w4.y)-uBend,q.y*sin(th)*(uBend+w4.y)+uC.y);' : ''}
           vec4 mvPosition=viewMatrix*w4; gl_Position=projectionMatrix*mvPosition;`);
         s.fragmentShader = 'uniform float uTime,uNight; varying vec3 vW; varying vec3 vN2; varying vec2 vU;\n' + s.fragmentShader;
-        if (hook) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + hook);
+        if (hook) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + hook); if (grain) s.fragmentShader = GRAIN.HEAD + s.fragmentShader.replace('#include <alphamap_fragment>', GRAIN.BUILT(room && 'room') + '\n#include <alphamap_fragment>');
       };
-      m.customProgramCacheKey = () => (hook || '') + bend + kind; this.trash.push(m); return m;
+      m.customProgramCacheKey = () => (hook || '') + bend + kind + grain; this.trash.push(m); return m;
     }
     bend(x, y, z) { const R = this.look.bend; if (!R) return [x, y, z]; const c = this.u.uC.value, a = x - c.x, b = z - c.y, l = Math.hypot(a, b) + 1e-4, th = Math.min(l / R, 3); return [a / l * Math.sin(th) * (R + y) + c.x, Math.cos(th) * (R + y) - R, b / l * Math.sin(th) * (R + y) + c.y]; }
     mesh(g, m, cast = true, recv = true) { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; o.frustumCulled = false; this.trash.push(g); this.scene.add(o); return o; }

@@ -23,6 +23,7 @@ Not linked from, or built into, the Astro site.
 | `person.js` | What a made character looks like: faces, hats, coats, kit and vehicles |
 | `mine.js` | Where made characters go, who they meet and how it goes. Saved in this browser only |
 | `fx.js` | Emotes over people's heads, and the Bonds view with its coloured lines |
+| `grain.js` | Surface texture: wood grain, shingles, brushed snow and speckled earth from one small generated image |
 | `landmarks.js` | Outsides and insides of places people would recognise |
 | `fold.js` | Draws the map in: places keep their size, the wild parts between them shrink |
 | `crowd.js` | Everyone who isn't a named resident: a head count from published figures, and where they gather |
@@ -73,6 +74,10 @@ Shapes, colours and materials were worked out from public photographs and descri
 | Everywhere else, including Meadows, Charlie's and Glacier Haus | Guess on a real footprint | Guess |
 
 Looked at: [Timberline Lodge](https://en.wikipedia.org/wiki/Timberline_Lodge), [its main lobby](https://timberlinelodge.com/things-to-do/art-tour/main-lobby/), [its landmark papers](https://npgallery.nps.gov/NRHP/GetAsset/NHLS/73001572_text), [an architect's visit](https://sworegonarchitect.blogspot.com/2011/09/timberline-lodge.html), [Silcox Hut](https://timberlinelodge.com/stay/silcox-hut), [Cloud Cap Inn](https://en.wikipedia.org/wiki/Cloud_Cap_Inn), [Government Camp](https://en.wikipedia.org/wiki/Government_Camp,_Oregon), [the museum](https://mthoodmuseum.org/), [Huckleberry Inn](https://www.huckleberry-inn.com/), [Mt. Hood Brewing](https://www.mthoodbrewing.com/).
+
+## How people are drawn
+
+Three styles, under the time and weather panel. **Blocks** (the default) are square and, in the crowd, have no faces; characters you make keep two small eyes. **Paper cutouts** is an experiment: flat card figures with a dark cut edge that always turn to face the camera, so they rock and hop instead of bending. **Rounded** is the earlier style.
 
 ## Getting about, and staying quick
 

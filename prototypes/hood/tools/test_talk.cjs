@@ -16,7 +16,8 @@ srv.listen(0, async () => {
     } else {
       await p.click('#bar [data-k=make]'); await p.click('#maker [role=tab] >> text=Life'); await p.fill('#maker label.nm input', 'Juniper Test'); const go = p.locator('#maker button').filter({ hasText: /Move|Send|Save|in$/ }).last(); console.log('button:', await go.textContent()); await go.click();
       await p.waitForFunction(() => SIM.people[240] && !SIM.people[240].none && !document.getElementById('maker').offsetParent); const id = 240; assert.equal(await ev(() => SAGA.name(240)), 'Juniper Test'); await p.waitForFunction(() => { const q = __hood.whereIs(240); return q && Number.isFinite(q[0] ?? q.x); }); console.log('living at', JSON.stringify(await ev(() => { const q = __hood.whereIs(240); return [q[0] ?? q.x, q[1] ?? q.z]; })));
-      await p.reload(); await load(); assert.equal(await ev(() => SAGA.name(240)), 'Juniper Test', 'forgotten after a reload'); await ev(() => __hood.select(240)); assert.equal(await p.textContent('#cName'), 'Juniper Test');
+      for (const k of ['paper', 'rounded', 'blocks', 'paper']) { await ev(() => { if (document.getElementById('panel').hidden) document.getElementById('status').click(); }); await p.click(`#shape [data-k=${k}]`); await p.waitForFunction((k) => __hood.st.worlds[0].shape === k, k); } await p.click('#panelX');
+      await p.reload(); await load(); await p.waitForFunction(() => __hood.st.worlds[0].shape === 'paper'); /* the drawing style is remembered */ assert.equal(await ev(() => SAGA.name(240)), 'Juniper Test', 'forgotten after a reload'); await ev(() => __hood.select(240)); assert.equal(await p.textContent('#cName'), 'Juniper Test');
     }
   } catch (e) { errs.push(e.stack.slice(0, 700)); }
   console.log(what, kind, errs.length ? 'FAIL ' + errs.join('\n') : 'ok'); await b.close(); srv.close(); process.exitCode = errs.length ? 1 : 0;
