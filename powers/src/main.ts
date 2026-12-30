@@ -8,6 +8,9 @@ import * as L from "./layers.ts";
 import { parseHash, toHash, type State } from "./options.ts";
 import { AU, EARTH_R, GAL_X, LY, PC, R0, band, clamp, earthSpin, galactic, geodetic, helio, len, makeWorld, moonAt, mul, radec, ramp, unit, viewAt, type V3, type World } from "./space.ts";
 import { MAX_T, MIN_T, currentStop, stopsFor, type Stop } from "./stops.ts";
+import { captionAt, lightScale, momentsFor, nearest, tourScale, type Moment, type Tally } from "./moments.ts";
+import { SPACE_AGE, agoAt, comoving, lightReach, sinceAt } from "./time.ts";
+import { makeTimeUI } from "./time-ui.ts";
 import { makeUI } from "./ui.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
@@ -40,14 +43,28 @@ function locate() {
 let t = 0, target = 0, yaw = 0, pitch = 0, yawTo = 0, pitchTo = 0, flying = 0, lastInput = 0;
 const setTarget = (v: number, byHand = true) => { target = clamp(v, MIN_T, MAX_T); if (byHand) { flying = 0; lastInput = performance.now(); } };
 
+// Time: x runs from 0 (now) to 1 (one second after the Big Bang). See time.ts.
+let x = start.then ?? 0, xTo = x, running = 0, timeOn = state.time === "on" ? 1 : 0;
+const thisYear = date.getUTCFullYear() + (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 31557600000;
+let launched: ReturnType<typeof L.launchHistory> | undefined, found: { hosts: number[]; planets: Record<string, number> } | undefined;
+let hostRings: T.Points | undefined, moments: Moment[] = [], timeUI: ReturnType<typeof makeTimeUI> | undefined;
+const tally: Tally = {
+  satellites: (y) => launched?.count(y) ?? 0,
+  planets: (y) => Object.entries(found?.planets ?? {}).reduce((s, [k, v]) => s + (+k <= y ? v : 0), 0),
+};
+const past = () => timeOn * (agoAt(x) > 0.4 ? 1 : 0);
+const setTime = (v: number) => { xTo = clamp(v, 0, 1); running = 0; if (state.steer === "follow") setTarget(lightScale(xTo)); ui.running(false); };
+const goto = (m: Moment) => { setTime(m.x); setTarget(m.at); };
+const stepTime = (dir: number) => { const m = dir > 0 ? moments.find((q) => q.x > xTo + 0.004) : [...moments].reverse().find((q) => q.x < xTo - 0.004); if (m) goto(m); };
+
 // --- scenes, painted in this order ---------------------------------------
 const passes = Array.from({ length: 4 }, () => new T.Scene()); // 0 far, 1 Earth's surroundings, 2 ground
 const layers: L.Layer[] = [];
 const marks: Label[] = [];
 const add = (l: L.Layer) => { l.object.frustumCulled = false; l.object.visible = false; layers.push(l); passes[l.pass].add(l.object); return l; };
 const atSun = () => sun, atEarth = (): V3 => [0, 0, 0];
-const withStyle = (p: { object: T.Object3D; update: (f: L.Frame, a: number, e: L.Layer["evidence"]) => void }, l: Omit<L.Layer, "object" | "update">) =>
-  add({ ...l, object: p.object, update: (f, a) => p.update(f, a, l.evidence) });
+const withStyle = (p: { object: T.Object3D; update: (f: L.Frame, a: number, e: L.Layer["evidence"], metres?: number) => void }, l: Omit<L.Layer, "object" | "update">) =>
+  add({ ...l, object: p.object, update: (f, a) => p.update(f, a, l.evidence, l.metres) });
 let order = 0;
 const under = (l: L.Layer, n = order++) => { l.object.renderOrder = n; return l; };
 
@@ -80,6 +97,12 @@ async function build() {
   await Promise.all([safely("night sky", nightSky()), safely("Moon and planets", solarSystem()), safely("satellites", satelliteLayer())]);
   await Promise.all([safely("Milky Way", milkyWay()), safely("galaxies", galaxies())]);
   await safely("cosmic background", edge());
+  // The edge of the light that left at the chosen time.
+  const ring = L.line(Array.from({ length: 256 }, (_, i): V3 => [Math.cos((i / 128) * Math.PI), Math.sin((i / 128) * Math.PI), 0]), "#ffe2a0", 0.75);
+  under(add({ object: ring.object, origin: atSun, metres: 1, show: (v) => { const k = reach / 10 ** v; return timeOn * (agoAt(x) > 0.4 ? 1 : 0) * band(0.012, 0.03, 1.2, 2.2, k); }, evidence: "inferred", pass: 0,
+    update(f, a) { ring.object.scale.setScalar(reach / f.view.d); ring.object.quaternion.setFromRotationMatrix(camera.matrix); ring.update(f, a, "inferred"); } }), 70);
+  moments = momentsFor(thisYear, tally);
+  timeUI = makeTimeUI(state, thisYear, moments, { set: setTime, step: stepTime, both(v, s) { xTo = v; running = 0; ui.running(false); setTarget(s); } });
   document.body.dataset.ready = "yes";
 }
 
@@ -94,12 +117,20 @@ function addGround() {
 /** The background dims while the asteroid belt is in view. */
 const quiet = (v: number) => 1 - 0.7 * band(11.1, 11.7, 13.4, 14.2, v);
 async function nightSky() {
-  const [sky, stars, hosts, named] = await Promise.all([L.texture("sky.jpg"), L.getBuffer("stars.bin"), L.getBuffer("hosts.bin"), L.getJSON("named-stars.json")]);
+  const [sky, stars, hosts, named, dates] = await Promise.all([L.texture("sky.jpg"), L.getBuffer("stars.bin"), L.getBuffer("hosts.bin"), L.getJSON("named-stars.json"), L.getJSON("discoveries.json")]);
+  found = dates;
   const s = L.skySphere(sky, "sky");
   under(add({ object: s.object, origin: () => current.camera, metres: 0, show: (v) => band(5.2, 6, 16, 17.6, v), evidence: "measured", pass: 0,
     update(f, a) { a *= quiet(f.view.t); s.object.scale.setScalar(50); s.material.uniforms.uAlpha.value = a * (f.look === "evidence" ? 0.25 : 0.55); s.material.uniforms.uInk.value = f.look === "chart" ? 1 : 0; s.material.blending = f.look === "chart" ? T.NormalBlending : T.AdditiveBlending; } }), 10);
-  under(withStyle(L.points(stars, { mode: 0, size: 1.25, alpha: 1 }), { origin: atSun, metres: PC, show: (v) => band(5.2, 6, 19.2, 20, v) * quiet(v), evidence: "measured", pass: 0 }), 40);
-  under(withStyle(L.points(hosts, { mode: 1, size: 8, alpha: 0.8, ring: true }), { origin: atSun, metres: PC, show: (v) => band(17.7, 18.3, 19, 19.7, v), evidence: "measured", pass: 0 }), 41);
+  under(withStyle(L.points(stars, { mode: 0, size: 1.25, alpha: 1, light: true }), { origin: atSun, metres: PC, show: (v) => band(5.2, 6, 19.2, 20, v) * quiet(v), evidence: "measured", pass: 0 }), 40);
+  const rings = L.points(hosts, { mode: 1, size: 8, alpha: 0.8, ring: true });
+  hostRings = rings.object;
+  under(withStyle(rings, { origin: atSun, metres: PC, show: (v) => band(17.7, 18.3, 19, 19.7, v), evidence: "measured", pass: 0 }), 41);
+  const inPast = () => timeOn > 0.5;
+  for (const [text, ra, dec, pc, from, to] of [["Pleiades", 56.75, 24.12, 136, 18.7, 19.7], ["51 Pegasi", 344.37, 20.77, 15.5, 18, 18.8]] as [string, number, number, number, number, number][]) {
+    const p = radec(ra, dec, pc * PC);
+    marks.push({ text, at: () => [sun[0] + p[0], sun[1] + p[1], sun[2] + p[2]], from, to, rank: 0.1, when: inPast });
+  }
   for (const n of named as { n: string; p: V3; d: number; m: number }[]) {
     const near = n.d < 3.7;
     marks.push({ text: n.n, at: () => [sun[0] + n.p[0] * PC, sun[1] + n.p[1] * PC, sun[2] + n.p[2] * PC], from: near ? 16.7 : 17.9, to: near ? 17.9 : 19.2, rank: near ? 2 + n.d / 10 : 3 + n.m / 10 });
@@ -146,19 +177,22 @@ async function solarSystem() {
 }
 
 async function satelliteLayer() {
-  sats = L.satellites(await L.getJSON("satellites.json"));
+  const [live, launches] = await Promise.all([L.getJSON("satellites.json"), L.getBuffer("launches.bin")]);
+  sats = L.satellites(live);
+  launched = L.launchHistory(launches);
+  under(withStyle(launched, { origin: atEarth, metres: 1000, show: (v) => band(7.1, 7.5, 8.6, 9.1, v) * past(), evidence: "inferred", pass: 1 }), 6);
   sats.step(date, sats.count);
-  under(withStyle(sats, { origin: atEarth, metres: 1000, show: (v) => band(7.3, 7.75, 8.6, 9.1, v), evidence: "measured", pass: 1 }), 5);
+  under(withStyle(sats, { origin: atEarth, metres: 1000, show: (v) => band(7.3, 7.75, 8.6, 9.1, v) * (1 - past()), evidence: "measured", pass: 1 }), 5);
 }
 
 async function milkyWay() {
   const [gaia, masers, globs] = await Promise.all([L.getBuffer("gaia.bin"), L.getBuffer("masers.bin"), L.getBuffer("globulars.bin")]);
   const kpc = 1000 * PC;
-  const model = L.points(buildModel(innerWidth < 700 ? 90_000 : 140_000), { mode: 1, size: 5, alpha: 0.075, soft: 1, inkAlpha: 0.1 });
+  const model = L.points(buildModel(innerWidth < 700 ? 90_000 : 140_000), { mode: 1, size: 5, alpha: 0.075, soft: 1, inkAlpha: 0.1, light: "dim" });
   under(withStyle(model, { origin: atSun, metres: kpc, show: (v) => band(19.9, 20.8, 22.4, 23.2, v) * mix.model, evidence: "modelled", pass: 0 }), 36);
-  under(withStyle(L.points(gaia, { mode: 1, size: 1.5, alpha: 0.75, inkAlpha: 0.3 }), { origin: atSun, metres: kpc, show: (v) => band(18.9, 19.7, 22.3, 23, v) * mix.stars * (1 - 0.88 * ramp(20.2, 21.1, v)), evidence: "measured", pass: 0 }), 38);
-  under(withStyle(L.points(masers, { mode: 1, size: 3, alpha: 0.9 }), { origin: atSun, metres: kpc, show: (v) => band(20, 20.6, 21.7, 22.2, v) * mix.stars, evidence: "measured", pass: 0 }), 42);
-  under(withStyle(L.points(globs, { mode: 1, size: 3, alpha: 0.85 }), { origin: atSun, metres: kpc, show: (v) => band(20, 20.6, 22.1, 22.7, v) * mix.stars, evidence: "measured", pass: 0 }), 42);
+  under(withStyle(L.points(gaia, { mode: 1, size: 1.5, alpha: 0.75, inkAlpha: 0.3, light: true }), { origin: atSun, metres: kpc, show: (v) => band(18.9, 19.7, 22.3, 23, v) * mix.stars * (1 - 0.88 * ramp(20.2, 21.1, v)), evidence: "measured", pass: 0 }), 38);
+  under(withStyle(L.points(masers, { mode: 1, size: 3, alpha: 0.9, light: true }), { origin: atSun, metres: kpc, show: (v) => band(20, 20.6, 21.7, 22.2, v) * mix.stars, evidence: "measured", pass: 0 }), 42);
+  under(withStyle(L.points(globs, { mode: 1, size: 3, alpha: 0.85, light: true }), { origin: atSun, metres: kpc, show: (v) => band(20, 20.6, 22.1, 22.7, v) * mix.stars, evidence: "measured", pass: 0 }), 42);
   const gal = (x: number, y: number, z: number): V3 => { const g = galactic(x, y, z); return [sun[0] + g[0] * kpc, sun[1] + g[1] * kpc, sun[2] + g[2] * kpc]; };
   marks.push({ text: "You are here", at: atSun, from: 19.3, to: 22, rank: 0, here: true });
   marks.push({ text: "Galactic centre", at: () => gal(R0, 0, 0), from: 20.3, to: 21.8, rank: 0.5 });
@@ -169,8 +203,8 @@ async function milkyWay() {
 async function galaxies() {
   const [near, far, names] = await Promise.all([L.getBuffer("galaxies-near.bin"), L.getBuffer("galaxies-far.bin"), L.getJSON("local-names.json")]);
   const mpc = 1e6 * PC;
-  under(withStyle(L.points(near, { mode: 2, size: 2.1, alpha: 0.95, soft: 0.6, inkAlpha: 0.9 }), { origin: atSun, metres: mpc, show: (v) => ramp(21.3, 22.2, v) * (1 + 1.6 * band(21.8, 22.4, 23.4, 24.2, v)) * (1 - 0.93 * ramp(24.7, 26, v)), evidence: "inferred", pass: 0 }), 20);
-  under(withStyle(L.points(far, { mode: 1, size: 1.4, alpha: 0.5, inkAlpha: 0.4 }), { origin: atSun, metres: mpc, show: (v) => ramp(24.6, 25.4, v) * (1 - 0.62 * ramp(25.8, 26.8, v)), evidence: "inferred", pass: 0 }), 19);
+  under(withStyle(L.points(near, { mode: 2, size: 2.1, alpha: 0.95, soft: 0.6, inkAlpha: 0.9, light: true }), { origin: atSun, metres: mpc, show: (v) => ramp(21.3, 22.2, v) * (1 + 1.6 * band(21.8, 22.4, 23.4, 24.2, v)) * (1 - 0.93 * ramp(24.7, 26, v)), evidence: "inferred", pass: 0 }), 20);
+  under(withStyle(L.points(far, { mode: 1, size: 1.4, alpha: 0.5, inkAlpha: 0.4, light: true }), { origin: atSun, metres: mpc, show: (v) => ramp(24.6, 25.4, v) * (1 - 0.62 * ramp(25.8, 26.8, v)), evidence: "inferred", pass: 0 }), 19);
   under(withStyle(L.dots([[[0, 0, 0], "#fff0dc", 1]], 11, 1), { origin: () => world.centre, metres: 1, show: (v) => band(22.6, 23.1, 24.3, 25, v), evidence: "measured", pass: 0 }), 43);
   const pretty: Record<string, string> = { "MESSIER031": "Andromeda Galaxy", "MESSIER033": "Triangulum Galaxy", LMC: "Large Magellanic Cloud", SMC: "Small Magellanic Cloud", "MESSIER081": "M81", "MESSIER101": "Pinwheel Galaxy", "MESSIER051": "Whirlpool Galaxy", NGC5128: "Centaurus A", NGC0253: "Sculptor Galaxy", NGC6822: "Barnard’s Galaxy", "MESSIER083": "M83", "MESSIER104": "Sombrero Galaxy", IC0010: "IC 10", "Leo I": "Leo I" };
   const place = (p: V3) => (): V3 => [sun[0] + p[0] * mpc, sun[1] + p[1] * mpc, sun[2] + p[2] * mpc];
@@ -182,14 +216,23 @@ async function galaxies() {
   // Clusters: positions and mean redshifts from NED, turned into distance like the galaxies.
   for (const [n, ra, dec, d] of [["Virgo Cluster", 187.7, 12.39, 16.5], ["Fornax Cluster", 54.62, -35.45, 19.3], ["Perseus Cluster", 49.95, 41.51, 78], ["Coma Cluster", 194.95, 27.98, 106], ["Norma Cluster", 243.6, -60.9, 72], ["Shapley Supercluster", 202, -31.5, 208]] as [string, number, number, number][])
     marks.push({ text: n, at: place(radec(ra, dec, d)), from: d < 30 ? 23.7 : 24.2, to: d > 150 ? 25.4 : d < 30 ? 24.7 : 25.1, rank: 2 + d / 100, soft: true });
-  marks.push({ text: "Quasars, up to 13 billion light-years out", at: place(radec(185, 25, 7600)), from: 25.9, to: 26.7, rank: 3, soft: true });
+  // The most distant galaxies confirmed by Webb, too few to be a layer of their own.
+  for (const [n, z, ra, dec] of [["JADES-GS-z14-0", 14.18, 53.08294, -27.85563], ["GN-z11", 10.6, 189.10605, 62.24205]] as [string, number, number, number][]) {
+    const p = radec(ra, dec, comoving(z));
+    const l = under(withStyle(L.dots([[p, "#ffb37a", 0.5]], 6), { origin: atSun, metres: mpc, show: (v) => ramp(26, 26.4, v) * timeOn, evidence: "measured", pass: 0 }), 45);
+    void l;
+    marks.push({ text: n, at: place(p), from: 26.3, to: 27.2, rank: 0.4 + z / -100, when: () => timeOn > 0.5 && sinceAt(x) < 1.2e9 });
+  }
+  marks.push({ text: "Quasars", at: place(radec(185, 25, 7600)), from: 25.9, to: 26.7, rank: 3, soft: true });
 }
 
 async function edge() {
   const [map, c] = await Promise.all([L.texture("cmb.jpg"), L.getJSON("cosmology.json")]);
   const s = L.skySphere(map, "cmb");
   under(add({ object: s.object, origin: atSun, metres: c.cmb * 1e6 * PC, show: (v) => ramp(26, 26.7, v), evidence: "measured", pass: 0,
-    update(f, a) { const u = s.material.uniforms; u.uAlpha.value = a * (f.look === "photo" ? 0.8 : 0.6); u.uInk.value = f.look === "chart" ? 1 : 0; u.uOut.value = 0.16; } }), 5);
+    update(f, a) { const u = s.material.uniforms; // Lit fully only when the light in question is this light.
+      const lit = ramp(-7.2, -5.7, -Math.log10(sinceAt(x)));
+      u.uAlpha.value = a * (f.look === "photo" ? 0.8 : 0.6) * (1 - timeOn * 0.72 * (1 - lit)); u.uInk.value = f.look === "chart" ? 1 : 0; u.uOut.value = 0.16; } }), 5);
 }
 
 function placeLabels() {
@@ -198,7 +241,7 @@ function placeLabels() {
 
 // --- frame ---------------------------------------------------------------
 let current = { t: 0, camera: [0, 0, 0] } as unknown as ReturnType<typeof viewAt>;
-let last = performance.now(), dpr = 1, slow = 0, lastHash = "", W = 0, H = 0;
+let reach = 0, last = performance.now(), dpr = 1, slow = 0, lastHash = "", W = 0, H = 0;
 function resize() {
   const cap = innerWidth < 700 ? 2 : 1.75;
   dpr = Math.min(devicePixelRatio, cap) * (slow > 40 ? 0.7 : 1);
@@ -231,11 +274,24 @@ function draw(dt: number, time: number) {
   const settle = 1 - Math.exp(-dt * 5);
   mix.stars += (byGalaxy("stars")() - mix.stars) * settle; mix.model += (byGalaxy("model")() - mix.model) * settle;
 
+  if (running) {
+    xTo = clamp(xTo - running * (xTo < SPACE_AGE ? 0.024 : 0.045) * dt, 0, 1);
+    if (state.steer !== "stay") target = state.steer === "tour" ? tourScale(moments, xTo) : lightScale(xTo);
+    if (xTo === 0) { running = 0; ui.running(false); }
+  }
+  x += (xTo - x) * k;
+  if (Math.abs(xTo - x) < 1e-5) x = xTo;
+  timeOn += ((state.time === "on" ? 1 : 0) - timeOn) * settle;
+  reach = lightReach(agoAt(x));
+  const year = thisYear - agoAt(x);
+  if (timeOn > 0.5 && t > 7 && t < 9.2) launched?.show(year);
+  if (hostRings && found) hostRings.geometry.setDrawRange(0, timeOn > 0.5 && agoAt(x) > 0.4 ? found.hosts.filter((y) => y <= Math.floor(year)).length : found.hosts.length);
+
   const v = (current = viewAt(world, t, yaw, pitch));
   camera.matrix.makeBasis(new T.Vector3(...v.right), new T.Vector3(...v.up), new T.Vector3(...v.back));
   camera.matrixWorld.copy(camera.matrix); camera.matrixWorldInverse.copy(camera.matrix).invert(); camera.matrixWorldAutoUpdate = false;
   const px = H * dpr / 2 / Math.tan((camera.fov * Math.PI) / 360);
-  const f: L.Frame = { view: v, look: state.look, date, sun, px, dpr };
+  const f: L.Frame = { view: v, look: state.look, date, sun, px, dpr, time: past() * timeOn, reach };
   if (sats && t > 7.2 && t < 9.2) sats.step(now(), 120);
 
   for (const l of layers) {
@@ -253,19 +309,25 @@ function draw(dt: number, time: number) {
 
   const i = currentStop(stops, t);
   labels(marks, v, camera, W, H);
+  if (state.time === "on") ui.say(nearest(moments, x, t) ?? captionAt(x, t, thisYear, tally)); else ui.say(null);
+  timeUI?.(x, t);
   ui.frame(t, i, 2 * v.d * Math.tan((camera.fov * Math.PI) / 360), H);
-  const hash = toHash(state, target);
-  if (hash !== lastHash && Math.abs(target - t) < 0.02) { lastHash = hash; try { history.replaceState(null, "", "#" + hash); } catch { /* some embeds forbid it */ } }
+  const hash = toHash(state, target, xTo);
+  if (hash !== lastHash && Math.abs(target - t) < 0.02 && Math.abs(xTo - x) < 0.001) { lastHash = hash; try { window.history.replaceState(null, "", "#" + hash); } catch { /* some embeds forbid it */ } }
 }
 
 // --- controls ------------------------------------------------------------
 const ui = makeUI(state, {
   go: (v) => setTarget(v),
   nudge(dir) { const s = stops.map((x) => x.at); setTarget(dir > 0 ? s.find((x) => x > target + 0.05) ?? MAX_T : [...s].reverse().find((x) => x < target - 0.05) ?? MIN_T); },
+  step: (dir) => stepTime(dir),
+  run() { if (!running && xTo < 0.004) x = xTo = 1; running = running ? 0 : 1; flying = 0; return !!running; },
+  toLight: () => setTarget(lightScale(xTo)),
   play() { flying = flying ? 0 : target > MAX_T - 0.3 ? -1 : 1; return flying; },
   async changed(name) {
     if (name === "earth" && state.earth === "today" && !maps.today) maps.today = await L.texture("today.jpg");
     if (name === "galaxy") { stops = stopsFor(ground.meta.name, ground.meta.region, state.galaxy); ui.setStops(stops); }
+    if (name === "time") { running = 0; flying = 0; ui.running(false); }
     if (name === "travel") { flying = state.travel === "drift" ? (target > MAX_T - 0.3 ? -1 : 1) : 0; ui.playing(!!flying); }
     if (name === "place") {
       loading.hidden = false;
@@ -280,7 +342,7 @@ if (state.earth === "today") void L.texture("today.jpg").then((x) => (maps.today
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); const u = e.deltaMode === 1 ? 16 : 1; setTarget(target + clamp(e.deltaY * u, -160, 160) * (e.ctrlKey ? 0.012 : 0.0022)); ui.playing(false); }, { passive: false });
 const touches = new Map<number, [number, number]>();
 let gap = 0;
-canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; ui.closePanels(); if (flying) { setTarget(t); ui.playing(false); } });
+canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; ui.closePanels(); if (flying) { setTarget(t); ui.playing(false); } if (running) { running = 0; ui.running(false); } });
 canvas.addEventListener("pointermove", (e) => {
   const p = touches.get(e.pointerId);
   if (!p) return;
@@ -295,11 +357,11 @@ canvas.addEventListener("keydown", (e) => {
   const act: Record<string, () => void> = { ArrowUp: () => setTarget(target + 0.25), ArrowDown: () => setTarget(target - 0.25), PageUp: () => setTarget(target + 1), PageDown: () => setTarget(target - 1), Home: () => setTarget(MIN_T), End: () => setTarget(MAX_T), ArrowLeft: () => (yawTo += 0.15), ArrowRight: () => (yawTo -= 0.15), " ": () => ui.togglePlay() };
   if (act[e.key]) { e.preventDefault(); act[e.key](); }
 });
-addEventListener("hashchange", () => { const h = parseHash(location.hash); if (h.at !== undefined && location.hash !== "#" + lastHash) { ui.apply(h.state); setTarget(h.at); } });
+addEventListener("hashchange", () => { const h = parseHash(location.hash); if (h.at !== undefined && location.hash !== "#" + lastHash) { ui.apply(h.state); if (h.then !== undefined) setTime(h.then); setTarget(h.at); } });
 setInterval(() => { if (stops) locate(); }, 20_000); // Earth turns; keep the ground under the camera
 
 // For the screenshot and check scripts.
-Object.assign(window, { powers: { jump: (v: number) => { setTarget(v); t = target; }, look: (y: number, p: number) => { yaw = yawTo = y; pitch = pitchTo = p; }, get t() { return t; }, world: () => world, LY, GAL_X } });
+Object.assign(window, { powers: { jump: (v: number) => { setTarget(v); t = target; }, look: (y: number, p: number) => { yaw = yawTo = y; pitch = pitchTo = p; }, get t() { return t; }, get x() { return x; }, time: (v: number) => { x = xTo = v; }, satellites: (y: number) => tally.satellites(y), world: () => world, LY, GAL_X } });
 
 resize();
 build().catch((e) => { console.error(e); loading.hidden = false; loading.textContent = "This could not load. Check your connection, then reload the page."; });

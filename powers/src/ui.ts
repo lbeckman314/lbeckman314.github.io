@@ -1,8 +1,9 @@
 import { DEFAULTS, OPTIONS, type Name, type State } from "./options.ts";
 import { SOURCES } from "./sources.ts";
+import type { Caption } from "./moments.ts";
 import { MAX_T, MIN_T, describe, type Stop } from "./stops.ts";
 const $ = <E extends HTMLElement>(s: string) => document.querySelector<E>(s)!;
-interface Hooks { go(t: number): void; nudge(dir: number): void; play(): number; changed(n: Name): void | Promise<void> }
+interface Hooks { go(t: number): void; nudge(dir: number): void; play(): number; step(dir: number): void; run(): boolean; toLight(): void; changed(n: Name): void | Promise<void> }
 const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
 const power = (n: number) => "10" + String(n).replace(/\d/g, (d) => SUP[d]);
 
@@ -29,10 +30,17 @@ export function makeUI(state: State, hooks: Hooks) {
       $(`#help-${k}`).textContent = (OPTIONS[k].help as Record<string, string>)[state[k]];
       document.documentElement.dataset[k] = state[k];
     }
+    const on = state.time === "on";
+    $("#toggle-time").ariaPressed = String(on);
+    $("#in").textContent = on ? "Earlier" : "Closer"; $("#out").textContent = on ? "Later" : "Farther"; $("#play").textContent = on ? "Play" : "Fly out";
   };
   const set = (k: Name, v: string) => { if (state[k] === v) return; state[k] = v; sync(); void hooks.changed(k); };
   versions.addEventListener("change", (e) => { const i = e.target as HTMLInputElement; set(i.name as Name, i.value); });
   sync();
+  const timeButton = $("#toggle-time");
+  timeButton.addEventListener("click", () => { closePanels(); set("time", state.time === "on" ? "off" : "on"); });
+  $("#to-light").addEventListener("click", () => hooks.toLight());
+  const inTime = () => state.time === "on";
 
   // --- sources
   sources.innerHTML = `<h2>Sources</h2><p>Everything here is public data. Positions of planets, the Moon and satellites are computed for the moment you are looking.</p>
@@ -47,28 +55,33 @@ export function makeUI(state: State, hooks: Hooks) {
   addEventListener("keydown", (e) => { if (e.key === "Escape") closePanels(); });
 
   // --- travel
-  const playing = (on: boolean, dir = 1) => { play.textContent = on ? "Pause" : dir < 0 ? "Fly in" : "Fly out"; };
-  let nearEnd = false;
-  const togglePlay = () => { const d = hooks.play(); playing(!!d, nearEnd ? -1 : 1); };
+  const running = (on: boolean) => { if (inTime()) play.textContent = on ? "Pause" : "Play"; };
+  const playing = (on: boolean, dir = 1) => { if (inTime()) return; play.textContent = on ? "Pause" : dir < 0 ? "Fly in" : "Fly out"; };
+  let nearEnd = false, told: Caption | null = null, said = "";
+  const togglePlay = () => { if (inTime()) return running(hooks.run()); const d = hooks.play(); playing(!!d, nearEnd ? -1 : 1); };
   play.addEventListener("click", togglePlay);
-  $("#in").addEventListener("click", () => { hooks.nudge(-1); playing(false); });
-  $("#out").addEventListener("click", () => { hooks.nudge(1); playing(false); });
+  $("#in").addEventListener("click", () => { if (inTime()) return hooks.step(1); hooks.nudge(-1); playing(false); });
+  $("#out").addEventListener("click", () => { if (inTime()) return hooks.step(-1); hooks.nudge(1); playing(false); });
 
   const words = { measured: "Measured", inferred: "Inferred", modelled: "Modelled", empty: "Unknown" };
   return {
-    playing, togglePlay, closePanels,
+    playing, running, togglePlay, closePanels,
+    /** Time mode's caption, or null to go back to the stop's own. */
+    say(c: Caption | null) { told = c; },
     setStops(s: Stop[]) { stops = s; shown = -1; },
     apply(next: State) { for (const k of Object.keys(DEFAULTS) as Name[]) set(k, next[k]); },
     failed(name: string) { const l = $("#loading"); l.hidden = false; l.textContent = `The ${name} data did not load. Reload to try again.`; },
     frame(t: number, i: number, height: number, H: number) {
       const s = stops[i];
-      if (i !== shown) {
-        shown = i;
-        $("#where").textContent = s.title; $("#what").textContent = s.text;
-        const e = $("#evidence"); e.dataset.kind = s.evidence; e.textContent = `${words[s.evidence]}. ${s.note}.`;
+      const c: Caption = told ?? s, key = c.title + c.text;
+      if (i !== shown || key !== said) {
+        shown = i; said = key;
+        $("#where").textContent = c.title; $("#what").textContent = c.text;
+        const e = $("#evidence"); e.dataset.kind = c.evidence; e.textContent = `${words[c.evidence]}. ${c.note}.`;
+        $("#to-light").hidden = !c.light;
       }
-      const d = describe(height);
-      const el = $("#scale"); if (el.dataset.v !== d) { el.dataset.v = d; el.textContent = `${d} from top to bottom`; }
+      const d = describe(height), line = `${d} from top to bottom`;
+      const el = $("#scale"); if (el.dataset.v !== line) { el.dataset.v = line; el.textContent = line; }
       thumb.style.top = `${top(t)}%`;
       ruler.ariaValueNow = t.toFixed(1); ruler.ariaValueText = `${s.title}, ${d}`;
       const end = t > MAX_T - 0.3;

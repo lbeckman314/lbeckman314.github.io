@@ -15,6 +15,7 @@
     <header>
       <h1>Powers of ten</h1>
       <nav>
+        <button id="toggle-time" aria-pressed="false">Time</button>
         <button id="open-versions" aria-expanded="false" aria-controls="versions">Versions</button>
         <button id="open-sources" aria-expanded="false" aria-controls="sources">Sources</button>
       </nav>
@@ -24,8 +25,12 @@
       <h2 id="where"></h2>
       <p id="what"></p>
       <p id="evidence"></p>
+      <button id="to-light" hidden>Go to that light</button>
     </section>
     <div id="ruler" role="slider" tabindex="0" aria-label="Scale" aria-orientation="vertical"></div>
+    <div id="time-ruler" role="slider" tabindex="0" aria-label="Time"></div>
+    <div id="map" role="group" tabindex="0" aria-label="Map of time and scale. Arrow keys step through moments."></div>
+    <div id="dots" aria-hidden="true"></div>
     <div id="travel">
       <button id="in">Closer</button>
       <button id="play">Fly out</button>

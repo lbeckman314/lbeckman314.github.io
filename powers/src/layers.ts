@@ -13,7 +13,7 @@ export const FOV = 45;
 export const PAPER = new T.Color("#efe9dc"), INK = new T.Color("#16202c");
 export const EVIDENCE: Record<Evidence, string> = { measured: "#74dcb8", inferred: "#8ab6ff", modelled: "#ff8f66", empty: "#9a9aa2" };
 
-export interface Frame { view: View; look: string; date: Date; sun: V3; px: number; dpr: number }
+export interface Frame { view: View; look: string; date: Date; sun: V3; px: number; dpr: number; /** 0..1, how far time mode is on */ time: number; /** metres light has come since the chosen time */ reach: number }
 export interface Layer {
   object: T.Object3D; origin: () => V3; metres: number; show: (t: number) => number; evidence: Evidence;
   pass: number; update?: (f: Frame, alpha: number) => void;
@@ -32,7 +32,8 @@ export async function texture(f: string) {
 // --- points -------------------------------------------------------------
 const POINT_V = /* glsl */ `
 attribute vec4 data;
-uniform float uMode, uSize, uAlpha, uMag, uDpr, uPx, uDepth;
+uniform float uMode, uSize, uAlpha, uMag, uDpr, uPx, uDepth, uTime, uShell;
+uniform vec3 uLit;
 uniform vec3 uTint; uniform float uTintBy, uInk;
 varying vec4 vColor; varying float vPx;
 void main() {
@@ -52,6 +53,14 @@ void main() {
     px = clamp(real, uSize * (0.55 + data.a), 46.0);
     a *= clamp(5.0 / px, 0.12, 1.0) * clamp(pow(1.6 / r, 1.5), 0.1, 1.0); // nearer is brighter
   }
+  // Light shell: in time mode, points whose light left at the chosen time shine; the rest dim.
+  float lit = 0.0;
+  if (uTime > 0.0) {
+    if (uShell > 0.0) { float q = log(max(length(position), 1e-9) / uShell) / 0.1; lit = exp(-q * q); }
+    if (uMode < 0.5) { a = mix(a, max(a, 0.3), lit * uTime); px = mix(px, max(px, 1.6), lit * uTime); }
+    a *= mix(1.0, mix(uShell <= 0.0 ? 0.34 : uInk > 0.5 ? 0.22 : 0.13, uInk > 0.5 ? 1.6 : 2.4, lit), uTime);
+    px *= mix(1.0, mix(0.9, 1.6, lit), uTime);
+  }
   gl_Position = projectionMatrix * p;
   if (uDepth < 0.5) gl_Position.z = 0.0; // painted in order: never clipped, never depth tested
   gl_PointSize = max(px * uDpr, 1.0);
@@ -59,6 +68,7 @@ void main() {
   if (a < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vec3 c = mix(data.rgb, uTint, uTintBy);
   if (uInk > 0.5) c = mix(vec3(0.086, 0.125, 0.173), c * 0.45, 0.35);
+  c = mix(c, uLit, lit * uTime * 0.7);
   vColor = vec4(c, a); vPx = px;
 }`;
 const POINT_F = /* glsl */ `
@@ -72,7 +82,7 @@ void main() {
   if (a < 0.003) discard;
   gl_FragColor = vec4(vColor.rgb, a);
 }`;
-export interface PointStyle { mode: 0 | 1 | 2; size: number; alpha: number; soft?: number; depth?: boolean; ring?: boolean; inkAlpha?: number }
+export interface PointStyle { mode: 0 | 1 | 2; size: number; alpha: number; soft?: number; depth?: boolean; ring?: boolean; inkAlpha?: number; /** Joins the light shell: true if centred on the Sun, "dim" if only the rest of it fades. */ light?: true | "dim" }
 export function points(buffer: ArrayBuffer, style: PointStyle) {
   const g = new T.BufferGeometry();
   const f = new T.InterleavedBuffer(new Float32Array(buffer), 4);
@@ -84,13 +94,14 @@ export function points(buffer: ArrayBuffer, style: PointStyle) {
     vertexShader: POINT_V,
     fragmentShader: style.ring ? POINT_F.replace("float hard = smoothstep(1.0, 0.55, r);", "float hard = smoothstep(1.0, 0.85, r) * smoothstep(0.5, 0.7, r);") : POINT_F,
     uniforms: { uMode: { value: style.mode }, uSize: { value: style.size }, uAlpha: { value: 1 }, uMag: { value: 0 }, uDpr: { value: 1 }, uPx: { value: 1 },
-      uDepth: { value: style.depth ? 1 : 0 }, uTint: { value: new T.Color() }, uTintBy: { value: 0 }, uInk: { value: 0 }, uSoft: { value: style.soft ?? 0 } },
+      uDepth: { value: style.depth ? 1 : 0 }, uTint: { value: new T.Color() }, uTintBy: { value: 0 }, uInk: { value: 0 }, uSoft: { value: style.soft ?? 0 }, uTime: { value: 0 }, uShell: { value: 0 }, uLit: { value: new T.Color() } },
     transparent: true, depthWrite: false, depthTest: !!style.depth, blending: T.AdditiveBlending,
   });
   const o = new T.Points(g, material);
-  const update = (fr: Frame, alpha: number, evidence: Evidence) => {
+  const update = (fr: Frame, alpha: number, evidence: Evidence, metres = 1) => {
     const m = material.uniforms, ink = fr.look === "chart";
     m.uAlpha.value = alpha * (ink ? style.inkAlpha ?? Math.min(1, style.alpha * 1.5) : style.alpha);
+    m.uTime.value = style.light ? fr.time : 0; m.uShell.value = style.light === true ? fr.reach / metres : 0; m.uLit.value.set(ink ? "#b3261e" : "#ffe2a0");
     m.uDpr.value = fr.dpr; m.uPx.value = fr.px; m.uInk.value = ink ? 1 : 0;
     m.uTintBy.value = fr.look === "evidence" ? 0.85 : 0; m.uTint.value.set(EVIDENCE[evidence]);
     // Apparent magnitude at the camera. Past 6 parsecs the exposure opens up as we leave.
@@ -339,5 +350,47 @@ export class Exposure {
   });
   constructor() { this.scene.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.mat)); }
   show(r: T.WebGLRenderer, on: boolean) { this.mat.uniforms.uOn.value = on ? 1 : 0; r.setRenderTarget(null); r.render(this.scene, this.cam); }
+}
+/**
+ * Payloads in orbit in a given year. The catalogue keeps each orbit's height
+ * and tilt but not which way it faced, so that and the place along it are
+ * invented, once per satellite.
+ */
+export function launchHistory(data: ArrayBuffer) {
+  const e = new Float32Array(data), n = e.length / 5, all = new Float32Array(n * 3);
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  for (let i = 0; i < n; i++) {
+    const [inc, ap, pe] = e.subarray(i * 5 + 2, i * 5 + 5), O = rnd() * 2 * Math.PI, w = rnd() * 2 * Math.PI, M = rnd() * 2 * Math.PI;
+    if (ap < 0) continue;
+    const a = (ap + pe) / 2 + 6371, ec = clamp((ap - pe) / 2 / a, 0, 0.98);
+    let E = M; for (let k = 0; k < 9; k++) E -= (E - ec * Math.sin(E) - M) / (1 - ec * Math.cos(E));
+    const x = a * (Math.cos(E) - ec), y = a * Math.sqrt(1 - ec * ec) * Math.sin(E);
+    const X = x * Math.cos(w) - y * Math.sin(w), Y = x * Math.sin(w) + y * Math.cos(w), c = Math.cos(inc * RAD), s = Math.sin(inc * RAD);
+    all.set([X * Math.cos(O) - Y * Math.sin(O) * c, X * Math.sin(O) + Y * Math.cos(O) * c, Y * s], i * 3);
+  }
+  const buf = new ArrayBuffer(n * 16), f = new Float32Array(buf), u = new Uint8Array(buf);
+  const pts = points(buf, { mode: 1, size: 2.3, alpha: 0.9, depth: true });
+  const attr = (pts.object.geometry.getAttribute("position") as T.InterleavedBufferAttribute).data;
+  const up = (i: number, year: number) => e[i * 5] <= year && e[i * 5 + 1] > year;
+  let shown = NaN;
+  return {
+    ...pts,
+    count(year: number) { let c = 0; for (let i = 0; i < n && e[i * 5] <= year; i++) if (up(i, year)) c++; return c; },
+    show(year: number) {
+      const month = Math.round(year * 12) / 12;
+      if (month === shown) return;
+      shown = month;
+      let k = 0;
+      for (let i = 0; i < n && e[i * 5] <= year; i++) {
+        if (!up(i, year) || e[i * 5 + 3] < 0) continue;
+        f.set(all.subarray(i * 3, i * 3 + 3), k * 4);
+        const fresh = year - e[i * 5] < 0.5; // the last six months glow
+        u.set(fresh ? [255, 190, 110, 255] : [205, 220, 255, 110], k * 16 + 12); k++;
+      }
+      pts.object.geometry.setDrawRange(0, k);
+      attr.needsUpdate = true; (pts.object.geometry.getAttribute("data") as T.InterleavedBufferAttribute).data.needsUpdate = true;
+    },
+  };
 }
 export { buildModel, earthSpin, GAL_X, band };

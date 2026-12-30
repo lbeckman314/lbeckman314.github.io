@@ -81,13 +81,55 @@ async function phone() {
   ok("the button says Pause", (await p.locator("#play").textContent()) === "Pause");
   await p.locator("#play").tap();
   ok("nothing is wider than the screen", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  for (const dial of ["rulers", "map", "cards"]) {
+    await p.goto("about:blank"); await p.goto(`${base}#${dial}-at80-then250`);
+    await p.waitForFunction(() => document.body.dataset.ready === "yes", null, { timeout: 45000 });
+    await p.waitForTimeout(900);
+    const bad = await p.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), hit = (a, c) => a.width && c.width && a.left < c.right - 1 && a.right > c.left + 1 && a.top < c.bottom - 1 && a.bottom > c.top + 1;
+      const ids = ["header nav", "#caption", "#travel", "#time-ruler", "#map", "#dots"], out = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (hit(b(ids[i]), b(ids[j]))) out.push(ids[i] + ids[j]); const ticks = [...document.querySelectorAll("#time-ruler span")].map((e) => e.getBoundingClientRect()).filter((q) => q.width).sort((q, r) => q.left - r.left); if (ticks.some((q, i) => i && q.left < ticks[i - 1].right + 3)) out.push("ruler labels touch"); if (document.documentElement.scrollWidth > innerWidth || b("header nav").left < b("h1").right) out.push("too wide"); return out; });
+    ok(`phone layout ${dial} has no overlaps`, !bad.length, bad.join());
+  }
   await p.locator("#open-versions").tap();
   const small = await p.evaluate(() => [...document.querySelectorAll("button, #versions label")].filter((e) => e.offsetParent !== null || e.closest("#travel")).filter((e) => e.getBoundingClientRect().height < 44).length);
   ok("touch targets are at least 44px", small === 0, `${small} too small`);
   ok("no errors", !p.errors.length, p.errors.join(" | ").slice(0, 300));
   await p.close();
 }
-await Promise.all([desktop(), places(), phone()].map((x) => x.catch((e) => ok("script", false, e.message.slice(0, 400)))));
+async function timeline() {
+  const p = await open("#at80");
+  const text = (q) => p.locator(q).textContent(), year = () => p.evaluate(() => window.powers.x);
+  await p.locator("#toggle-time").click();
+  ok("Time shows the timeline", await p.locator("#time-ruler").isVisible());
+  await p.waitForTimeout(500);
+  const n = await p.evaluate(() => [1957.7, 1958, 2000, 2027].map((y) => window.powers.satellites(y)));
+  ok("satellites by year match the catalogue", n[0] === 0 && n[1] === 2 && n[2] > 2800 && n[2] < 3200 && n[3] > 20000, n.join(" "));
+  await p.locator("#in").click();
+  ok("Earlier goes to 2019", await until(p, () => document.querySelector("#where").textContent.startsWith("2019")));
+  const r = await p.locator("#time-ruler .track").boundingBox();
+  await p.mouse.click(r.x + r.width * 0.87, r.y + 10);
+  ok("dragging the time ruler changes the year", await until(p, () => /^19[89]\d$/.test(document.querySelector("#where").textContent)), await text("#where"));
+  ok("and leaves the scale alone", Math.abs((await t(p)) - 7.95) < 0.05);
+  await p.mouse.click(r.x + r.width * 0.45, r.y + 10);
+  ok("an empty combination says so", await until(p, () => document.querySelector("#evidence").textContent.length > 5 && Number(window.powers.x) > 0.5));
+  await p.evaluate(() => window.powers.jump(18));
+  await p.locator("#to-light").click();
+  ok("Go to that light finds it", await until(p, () => window.powers.t > 22 && document.querySelector("#to-light").hidden));
+  await p.evaluate(() => window.powers.time(1));
+  await p.locator("#play").click();
+  const a = await year();
+  ok("Play runs forward from the Big Bang", await until(p, (x) => window.powers.x < x - 0.05, a));
+  await p.locator("#play").click();
+  for (const [id, el] of [["dial-map", "#map"], ["dial-cards", "#dots"]]) {
+    await p.locator("#open-versions").click(); await p.locator(`label:has(#${id})`).click(); await p.keyboard.press("Escape");
+    ok(`${id} replaces the ruler`, (await p.locator(el).isVisible()) && !(await p.locator("#time-ruler").isVisible()));
+    if (el === "#map") { const m = await p.locator("#map").boundingBox(); await p.mouse.click(m.x + m.width * 0.5, m.y + m.height * 0.2); ok("the map sets both", await until(p, () => Math.abs(window.powers.x - 0.5) < 0.02 && window.powers.t > 21 && window.powers.t < 23)); }
+  }
+  await p.locator("#toggle-time").click();
+  ok("Time off returns to now", await until(p, () => !location.hash.includes("then") && document.querySelector("#play").textContent.startsWith("Fly")));
+  ok("no errors", !p.errors.length, p.errors.join(" | ").slice(0, 300));
+  await p.close();
+}
+await Promise.all([desktop(), timeline(), places(), phone()].map((x) => x.catch((e) => ok("script", false, e.message.slice(0, 400)))));
 breakFile = "gaia.bin";
 const p = await open("#at200");
 ok("a missing file is reported and the rest still works", (await p.locator("#loading").textContent()).includes("Milky Way") && (await t(p)) > 19);

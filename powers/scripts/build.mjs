@@ -71,9 +71,14 @@ const steps = {
     const named = rows.filter((s) => s.proper && (+s.mag < 1.3 || +s.dist < 3.7)).map((s) => ({ n: s.proper, p: [+s.x, +s.y, +s.z], d: +s.dist, m: +s.mag }));
     json("named-stars.json", named);
     const hosts = new Map();
-    for (const h of csv(read("exoplanets.csv"))) if (+h.sy_dist > 0) hosts.set(h.hostname, h);
+    for (const h of csv(read("exoplanets.csv"))) if (+h.sy_dist > 0 && !(+hosts.get(h.hostname)?.disc_year <= +h.disc_year)) hosts.set(h.hostname, h);
+    // In order of first discovery, so the app can show any year by drawing the first n.
+    const byYear = [...hosts.values()].sort((a, b) => a.disc_year - b.disc_year);
     counts.planets = csv(read("exoplanets.csv")).length;
-    counts.hosts = points("hosts.bin", [...hosts.values()].map((h) => [xyz(+h.ra, +h.dec, +h.sy_dist), [120, 230, 190], +h.sy_pnum * 20]));
+    counts.hosts = points("hosts.bin", byYear.map((h) => [xyz(+h.ra, +h.dec, +h.sy_dist), [120, 230, 190], +h.sy_pnum * 20]));
+    const tally = {};
+    for (const h of csv(read("exoplanets.csv"))) tally[h.disc_year] = (tally[h.disc_year] ?? 0) + 1;
+    json("discoveries.json", { hosts: byYear.map((h) => +h.disc_year), planets: tally });
   },
   gaia() {
     const rows = readdirSync(".cache/gaia").flatMap((f) => csv(read(`gaia/${f}`)));
@@ -123,6 +128,12 @@ const steps = {
     const f = (v, n) => +(+v).toFixed(n);
     counts.satellites = sats.length;
     json("satellites.json", sats.map((s) => [s.OBJECT_NAME, s.EPOCH, f(s.MEAN_MOTION, 8), f(s.ECCENTRICITY, 7), f(s.INCLINATION, 4), f(s.RA_OF_ASC_NODE, 4), f(s.ARG_OF_PERICENTER, 4), f(s.MEAN_ANOMALY, 4), s.BSTAR, s.NORAD_CAT_ID]));
+    // Every payload ever tracked round the Earth: launch, re-entry, inclination, apogee, perigee.
+    const yearOf = (d) => { const [y, m, n] = d.split("-").map(Number); return y + (Date.UTC(y, m - 1, n) - Date.UTC(y, 0, 1)) / (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)); };
+    const craft = csv(read("satcat.csv")).filter((s) => s.OBJECT_TYPE === "PAY" && s.ORBIT_CENTER === "EA" && s.LAUNCH_DATE).map((s) =>
+      [yearOf(s.LAUNCH_DATE), s.DECAY_DATE ? yearOf(s.DECAY_DATE) : 9999, ...(s.APOGEE && s.PERIGEE ? [+s.INCLINATION, +s.APOGEE, +s.PERIGEE] : [0, -1, -1])]).sort((a, b) => a[0] - b[0]);
+    writeFileSync(`${OUT}/launches.bin`, Buffer.from(new Float32Array(craft.flat()).buffer));
+    counts.launched = craft.length;
     const ast = JSON.parse(read("asteroids.json")).data.filter((a) => a.slice(1, 8).every((v) => v !== null) && +a[2] < 1);
     const cls = (c) => (c === "TJN" ? 1 : ["AMO", "APO", "ATE", "IEO"].includes(c) ? 2 : ["TNO", "CEN"].includes(c) ? 3 : 0);
     writeFileSync(`${OUT}/asteroids.bin`, Buffer.from(new Float32Array(ast.flatMap((a) => [+a[1], +a[2], +a[3], +a[4], +a[5], +a[6], +a[7] - 2461000, cls(a[9])])).buffer));

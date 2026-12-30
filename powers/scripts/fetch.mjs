@@ -25,11 +25,12 @@ const horizons = (file, id, center) =>
 
 add("hyg.csv", "https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv");
 add("satellites.json", "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json");
+add("satcat.csv", "https://celestrak.org/pub/satcat.csv");
 add("asteroids.json", "https://ssd-api.jpl.nasa.gov/sbdb_query.api", {
   fields: "full_name,a,e,i,om,w,ma,epoch,H,class", "sb-kind": "a", "sb-cdata": '{"AND":["H|LT|13"]}',
 });
 add("exoplanets.csv", "https://exoplanetarchive.ipac.caltech.edu/TAP/sync", {
-  query: "select hostname,ra,dec,sy_dist,sy_pnum from pscomppars", format: "csv",
+  query: "select pl_name,hostname,ra,dec,sy_dist,sy_pnum,disc_year from pscomppars", format: "csv",
 });
 vizier("2mrs.tsv", "J/ApJS/199/26/table3", "_RA,_DE,cz,Ktmag");
 vizier("localvolume.tsv", "J/AJ/145/101/catalog", "Name,_RA,_DE,Dist,A26,Bmag,TT");
