@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tiny Hood</title>
-<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Explore a cosy model railway village of real buildings, tap a house or business to lift its roof and watch people eat, dance, play pool and chat in speech bubbles, read the shared history of 700 neighbours and compare any two of them, create your own characters with hats, coats, skis, snowboards or a truck and watch who they befriend, see who likes whom at a glance, chat with anybody, meet yetis, Bigfoots and aliens, wander a cosy painted version with round-door hill homes and lanterns, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
+<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Explore a cosy model railway village of real buildings, tap a house or business to lift its roof and watch people eat, dance, play pool and chat in speech bubbles, read the shared history of 700 neighbours and compare any two of them, create your own characters with hats, coats, skis, snowboards or a truck and watch who they befriend, see who likes whom at a glance, chat with anybody, meet yetis, Bigfoots and aliens, find flocks of ravens, elk, deer, foxes and hares, see the real forecast at four heights, switch looks and compare versions, wander a cosy painted version with round-door hill homes and lanterns, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -52,7 +52,10 @@
   <h2>Time <output id="tOut"></output></h2>
   <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Time of day"><button class="b" id="now">Now</button></div>
   <h2>Weather</h2><div class="chips" id="weather"></div>
+  <p class="fine" id="wxNow"></p>
   <h2>Season</h2><div class="chips" id="season"></div>
+  <div id="wildL"><h2>Animals</h2><div class="chips" id="wild"></div></div>
+  <div id="abL"><h2>Compare versions</h2><div class="chips" id="ver"></div><div class="row"><button class="b" id="abOn">Flip between two versions</button></div></div>
   <div id="shapeL"><h2>People</h2><div class="chips" id="shape"></div></div>
   <h2>Picture</h2>
   <label id="tiltL">Miniature blur <input id="tiltR" type="range" min="0" max="2" step="0.1" value="1"></label>
@@ -67,6 +70,8 @@
   <p class="fine" id="crowd" hidden></p>
   <p class="fine" id="src"></p>
 </section>
+
+<div id="ab" hidden role="group" aria-label="Compare two versions"></div>
 
 <div id="mini" hidden><canvas id="miniC" tabindex="0" role="img" aria-label="Map of the whole mountain, north at the top. Drag or use the arrow keys to move the view."></canvas><button id="miniW" aria-label="Unfold the big map" aria-pressed="false"></button><button id="miniB" aria-label="Hide the map" aria-expanded="true"></button></div>
 
@@ -116,6 +121,9 @@
 <script src="tale.js"></script>
 <script src="maker.js"></script>
 <script src="village.js"></script>
+<script src="wild.js"></script>
+<script src="wx.js"></script>
+<script src="weather.js"></script>
 <script src="scale.js"></script>
 <script src="hollow.js"></script>
 <script src="app.js"></script>

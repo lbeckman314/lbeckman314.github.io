@@ -23,6 +23,8 @@ Not linked from, or built into, the Astro site.
 | `person.js` | What a made character looks like: faces, hats, coats, kit and vehicles |
 | `mine.js` | Where made characters go, who they meet and how it goes. Saved in this browser only |
 | `fx.js` | Emotes over people's heads, and the Bonds view with its coloured lines |
+| `wild.js` | Animals: herds and flocks worked out from the clock |
+| `wx.js`, `weather.js` | Real weather by height, and the saved copy of it |
 | `grain.js` | Surface texture: wood grain, shingles, brushed snow and speckled earth from one small generated image |
 | `landmarks.js` | Outsides and insides of places people would recognise |
 | `fold.js` | Draws the map in: places keep their size, the wild parts between them shrink |
@@ -79,6 +81,18 @@ Looked at: [Timberline Lodge](https://en.wikipedia.org/wiki/Timberline_Lodge), [
 
 Three styles, under the time and weather panel. **Blocks** (the default) are square and, in the crowd, have no faces; characters you make keep two small eyes. **Paper cutouts** is an experiment: flat card figures with a dark cut edge that always turn to face the camera, so they rock and hop instead of bending. **Rounded** is the earlier style.
 
+## Animals
+
+`wild.js` keeps 31 groups: six flocks of ravens, Canada jays, a bald eagle, two elk herds, deer, snowshoe hares, foxes, coyotes, squirrels and (not in winter) a bear. The species live on the real Mt Hood; the groups, their numbers and their names are invented. Like the people they are worked out from the clock, so everybody sees the same ravens. Tap a group and it bolts. The panel's Animals buttons find them.
+
+## Weather
+
+Forecasts come from the National Weather Service for four heights: Government Camp, Meadows, Timberline and high on the mountain. The view gets the weather for its own height, so rain in the village can be snow at the lodge. The page asks for the live forecast; where it may not call out it uses the copy in `weather.js`, which lasts about a week. Refresh that copy with `node tools/bake_weather.cjs`. Snow depth is the last reading from the SNOTEL station just below Timberline.
+
+## Putting a version back
+
+"Compare versions" in the panel switches the look back (texture, people, animals), and "Flip between two versions" leaves a small switch on screen while you wander.
+
 ## Getting about, and staying quick
 
 The four detailed looks open close in, zoom out to the whole mountain, and have a trail map you can tap, drag, unfold or fold away. Red specks are people, green dots are trains.
@@ -115,4 +129,4 @@ Known shortcuts:
 - Terrain beyond the map is 800 m data, so it looks soft up close.
 - Snow cover is estimated from elevation and season, not measured.
 
-Data: © OpenStreetMap contributors (ODbL); elevation from AWS Terrain Tiles (USGS and partners); land cover © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (CC BY 4.0); weather from Open-Meteo (CC BY 4.0). three.js r160 is vendored under its MIT licence. All residents and businesses are invented.
+Data: © OpenStreetMap contributors (ODbL); elevation from AWS Terrain Tiles (USGS and partners); land cover © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (CC BY 4.0); weather from the National Weather Service (public domain), snow depth from USDA NRCS SNOTEL, older saved weather from Open-Meteo (CC BY 4.0). three.js r160 is vendored under its MIT licence. All residents and businesses are invented.

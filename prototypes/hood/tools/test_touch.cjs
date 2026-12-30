@@ -5,7 +5,7 @@ const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/
 srv.listen(0, async () => {
   const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), p = await c.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(25000);
   try {
-    await p.route(/open-meteo|googleapis/, (r) => r.abort()); await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction('window.__hood && __hood.st.worlds[0] && __hood.st.worlds[0].crowd');
+    await p.route(/open-meteo|weather\.gov|googleapis/, (r) => r.abort()); await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction('window.__hood && __hood.st.worlds[0] && __hood.st.worlds[0].crowd');
     const cdp = await c.newCDPSession(p), T0 = Date.now() / 1000; let clock = 0; const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T0 + (clock += 0.016), touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     const goal = () => p.evaluate(() => { const g = __hood.goal; return { cx: g.cx, cz: g.cz, view: g.view, az: g.az, pitch: g.pitch }; }), reset = () => p.evaluate(() => { __hood.st.follow = -1; Object.assign(__hood.goal, { cx: 20, cz: 47, view: 0.8, az: 0.6, pitch: 0.7 }); Object.assign(__hood.cam, __hood.goal); });
     const move = async (f, n = 8) => { await send('touchStart', f(0)); for (let i = 1; i <= n; i++) await send('touchMove', f(i / n)); const g = await goal(); await send('touchEnd', []); return g; };

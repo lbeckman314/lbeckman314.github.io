@@ -100,3 +100,5 @@ body:has(#tale:not([hidden])) header, body:has(#panel:not([hidden])) header, .ma
 }
 @media (max-height: 520px) { #gossip { display: none; } #bar button { min-height: 48px; } #bar svg { width: 26px; height: 26px; } #card { top: calc(12px + var(--st)); max-height: calc(100vh - 90px); } #talk { max-height: calc(100vh - 20px); } #mkView { height: 34vh; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+#ab { position: fixed; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 78px); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--paper); border-radius: 18px; box-shadow: var(--lift); } #ab[hidden] { display: none; } #ab button { min-height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 800; white-space: nowrap; } #ab button[aria-pressed=true] { background: var(--ink); color: var(--paper); } #ab .x { position: relative; right: auto; top: auto; margin: 0; float: none; flex: none; width: 44px; padding: 0; display: grid; place-items: center; }

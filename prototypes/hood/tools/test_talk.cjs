@@ -5,7 +5,7 @@ srv.listen(0, async () => {
   const b = await chromium.launch(), phone = kind === 'phone', c = await b.newContext({ ...(phone ? { viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true } : { viewport: { width: 860, height: 560 } }), reducedMotion: what === 'talk' ? 'reduce' : 'no-preference' }), p = await c.newPage(), errs = [], ev = (f, a) => p.evaluate(f, a); p.on('pageerror', (e) => errs.push(e.stack.slice(0, 500))); p.setDefaultTimeout(30000);
   const load = async () => { await p.waitForFunction(() => window.__hood && __hood.st.worlds[0] && __hood.st.worlds[0].crowd); await ev(() => { __hood.st.wx = 'clear'; __hood.clockTo(840); }); };
   try {
-    await p.route(/open-meteo|googleapis/, (r) => r.abort()); await p.goto(`http://localhost:${srv.address().port}/${what === 'talk' ? '#shots' : ''}`); if (what === 'talk') await ev(() => __hood.wear('trainsetxl', 0)); /* a still picture: only the words matter here */ await load(); assert((await ev(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'page scrolls sideways');
+    await p.route(/open-meteo|weather\.gov|googleapis/, (r) => r.abort()); await p.goto(`http://localhost:${srv.address().port}/${what === 'talk' ? '#shots' : ''}`); if (what === 'talk') await ev(() => __hood.wear('trainsetxl', 0)); /* a still picture: only the words matter here */ await load(); assert((await ev(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'page scrolls sideways');
     if (what === 'talk') {
       await ev(() => { const w = __hood.st.worlds[0]; SIM.now = Date.now() + __hood.st.off; while (!SAGA.run(w, SIM.now, 50)); });
       // several long chats each with five people, choosing everything on offer
