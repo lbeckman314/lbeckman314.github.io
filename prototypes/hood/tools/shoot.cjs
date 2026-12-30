@@ -6,7 +6,7 @@ const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 
 const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); r.end(b); }); });
 srv.listen(0, async () => {
   fs.mkdirSync(out, { recursive: true }); const b = await chromium.launch(), url = `http://localhost:${srv.address().port}/index.html`;
-  const src = ['vista.js', 'looks.js'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n'), all = [...src.matchAll(/^    \{ (?:\.\.\.base, )?id: '(\w+)'/gm)].map((m) => m[1]), list = ids === 'all' ? all : ids.split(','); let bad = 0;
+  const src = ['scale.js', 'vista.js', 'looks.js'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n'), all = [...src.matchAll(/^    \{ (?:\.\.\.base, )?id: '(\w+)'|\.\.\.VISTA\.base, id: '(\w+)'/gm)].map((m) => m[1] || m[2]), list = ids === 'all' ? all : ids.split(','); let bad = 0;
   const work = async () => {
     const p = await b.newPage({ viewport: { width: +w, height: +h } }); let cur = ''; const err = new Set(); p.on('pageerror', (e) => err.add(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load|CORS|ERR_/.test(m.text())) err.add(m.text().slice(0, 1500)); });
     await p.goto(url + '#shots', { waitUntil: 'load' });

@@ -70,6 +70,9 @@
   };
 
   // ---- road network ----
+  // the same places on a true-scale map, where nothing needs elbow room
+  const TRUE = { lodge: { x: 69.5, z: 82.55 }, silcox: { x: 70.84, z: 67.35 }, meadows: { x: 105.4, z: 81.75 }, skibowl: { x: 20.6, z: 115.4 }, govy: { x: 34.6, z: 112.25 } };
+  let real = false;
   const nodes = [], adj = [], key = new Map();
   function node(p) {
     const k = p[0] + ',' + p[1];
@@ -162,7 +165,7 @@
   const DATES = [['lodge', 'sharing fondue by the big fireplace'], ['cinema', 'at a monster movie, holding hands'], ['trillium', 'looking at the mountain in the lake'], ['donut', 'splitting a maple bar'], ['brew', 'losing at trivia together'], ['silcox', 'watching the alpenglow']];
 
   // ---- a day in the life ----
-  const place = (k) => P[k] || { n: SPOTS[k][0], x: SPOTS[k][1], z: SPOTS[k][2] };
+  const place = (k) => (real && TRUE[k] ? { ...P[k], ...TRUE[k] } : P[k]) || { n: SPOTS[k][0], x: SPOTS[k][1], z: SPOTS[k][2] };
   const plans = new Map();
   function plan(i, day, season) {
     const id = i + '|' + day + '|' + season; if (plans.has(id)) return plans.get(id);
@@ -211,42 +214,42 @@
     if (s > 0) {
       const from = spot(S[s - 1]), dist = Math.hypot(from.x - here.x, from.z - here.z);
       if (dist > 0.1) {
-        const far = dist > 9, m = far ? route(from, here) : measure([[from.x, from.z], [here.x, here.z]]), v = far ? 1.25 : 0.4; t0 = m.len / v;
+        const far = dist > 9, m = far ? route(from, here) : measure([[from.x, from.z], [here.x, here.z]]), v = real ? (far ? 0.17 : 0.013) : far ? 1.25 : 0.4; t0 = m.len / v;
         if (sec < t0) { const [x, z, d] = along(m, sec * v); return Object.assign(out, { x, z, dir: d, mode: far ? 'drive' : 'walk', to: g }); }
       }
     }
     const e = sec - t0;
     if (g.act === 'sleep') return Object.assign(out, { x: here.x, z: here.z, inside: true, mode: 'sleep' });
     if (g.act === 'ski') {
-      const L = LIFTS[g.lift], ride = 6 + L.len / 0.42, run = 5 + L.len / 0.8, cyc = ride + run + 7, q = e + rnd(i, 50) * cyc, n = Math.floor(q / cyc); let u = q - n * cyc;
+      const L = LIFTS[g.lift], w0 = real ? 0.04 : 1, ride = 6 + L.len / (real ? 0.045 : 0.42), run = 5 + L.len / (real ? 0.075 : 0.8), cyc = ride + run + 7, q = e + rnd(i, 50) * cyc, n = Math.floor(q / cyc); let u = q - n * cyc;
       const dx = (L.b[0] - L.a[0]) / L.len, dz = (L.b[1] - L.a[1]) / L.len;
-      if (u < ride) { const f = u / ride; return Object.assign(out, { x: L.a[0] + dx * L.len * f + dz * 0.32, z: L.a[1] + dz * L.len * f - dx * 0.32, dir: Math.atan2(dx, dz), mode: 'lift', f, lift: L }); }
-      u -= ride; if (u > run) return Object.assign(out, { x: L.a[0] + (rnd(i, n, 52) - 0.5) * 1.6, z: L.a[1] + rnd(i, n, 53) * 1.2, dir: Math.atan2(dx, dz), mode: 'stand', lift: L });
-      const pos = (f) => { const side = (rnd(i, n, 51) - 0.5) * Math.min(9, L.len * 0.6), w = Math.sin(f * L.len * 1.5 + i) * 0.55 * Math.sin(Math.PI * f), o = Math.sin(Math.PI * f) * side + w; return [L.b[0] - dx * L.len * f + dz * o, L.b[1] - dz * L.len * f - dx * o]; };
+      if (u < ride) { const f = u / ride; return Object.assign(out, { x: L.a[0] + dx * L.len * f + dz * (real ? 0.03 : 0.32), z: L.a[1] + dz * L.len * f - dx * (real ? 0.03 : 0.32), dir: Math.atan2(dx, dz), mode: 'lift', f, lift: L }); }
+      u -= ride; if (u > run) return Object.assign(out, { x: L.a[0] + (rnd(i, n, 52) - 0.5) * 1.6 * w0, z: L.a[1] + rnd(i, n, 53) * 1.2 * w0, dir: Math.atan2(dx, dz), mode: 'stand', lift: L });
+      const pos = (f) => { const side = (rnd(i, n, 51) - 0.5) * Math.min(real ? 2.5 : 9, L.len * 0.6), w = Math.sin(f * L.len * (real ? 12 : 1.5) + i) * (real ? 0.04 : 0.55) * Math.sin(Math.PI * f), o = Math.sin(Math.PI * f) * side + w; return [L.b[0] - dx * L.len * f + dz * o, L.b[1] - dz * L.len * f - dx * o]; };
       const f = u / run, a = pos(f), b = pos(Math.min(1, f + 0.01));
-      return Object.assign(out, { x: a[0], z: a[1], dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: 'ski', lift: L, lean: Math.cos(f * L.len * 1.5 + i) });
+      return Object.assign(out, { x: a[0], z: a[1], dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: 'ski', lift: L, lean: Math.cos(f * L.len * (real ? 12 : 1.5) + i) });
     }
     if (g.act === 'hike') {
-      const m = TRAILS[g.trail], q = (e * 0.22) % (2 * m.len), back = q > m.len, [x, z, d] = along(m, back ? 2 * m.len - q : q);
+      const m = TRAILS[g.trail], q = (e * (real ? 0.012 : 0.22)) % (2 * m.len), back = q > m.len, [x, z, d] = along(m, back ? 2 * m.len - q : q);
       return Object.assign(out, { x, z, dir: back ? d + Math.PI : d, mode: 'walk', trail: m });
     }
     if (g.act === 'climb') { // real pace: leave in the dark, top out around sunrise, down by late morning
       const f = (c.min - g.from) / (690 - g.from), up = Math.min(1, f / 0.62), dn = Math.max(0, (f - 0.68) / 0.32), [x, z, d] = along(CLIMB, CLIMB.len * (up - dn));
-      return Object.assign(out, { x: x + (rnd(i, 60) - 0.5) * 0.5, z, dir: dn ? d + Math.PI : d, mode: up === 1 && !dn ? 'stand' : 'walk', topped: up === 1 && !dn, climb: true });
+      return Object.assign(out, { x: x + (rnd(i, 60) - 0.5) * (real ? 0.03 : 0.5), z, dir: dn ? d + Math.PI : d, mode: up === 1 && !dn ? 'stand' : 'walk', topped: up === 1 && !dn, climb: true });
     }
     if (g.act === 'skate' || g.act === 'paddle') {
-      const a = ts * 0.12 + rnd(i, 61) * 6.28, r = 0.8 + rnd(i, 62) * 1.1;
+      const a = ts * (real ? 0.02 : 0.12) + rnd(i, 61) * 6.28, r = 0.8 + rnd(i, 62) * 1.1;
       return Object.assign(out, { x: 47.6 + Math.cos(a) * r * 0.8, z: 149.8 + Math.sin(a) * r * 1.5, dir: -a, mode: g.act });
     }
     if (g.act === 'hoops') {
-      const q = Math.floor(ts / 2.2), f = (ts / 2.2) % 1, w = (k) => [here.x + (rnd(i, q + k, 63) - 0.5) * 2.4, here.z + (rnd(i, q + k, 64) - 0.5) * 1.6], a = w(0), b = w(1);
-      return Object.assign(out, { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: 'walk', up: h32(i, q, 65) % 4 ? 0 : Math.sin(f * Math.PI) * 0.5 });
+      const o1 = real ? 0.1 : 1, q = Math.floor(ts / 2.2), f = (ts / 2.2) % 1, w = (k) => [here.x + (rnd(i, q + k, 63) - 0.5) * 2.4 * o1, here.z + (rnd(i, q + k, 64) - 0.5) * 1.6 * o1], a = w(0), b = w(1);
+      return Object.assign(out, { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: 'walk', up: h32(i, q, 65) % 4 ? 0 : Math.sin(f * Math.PI) * 0.5 * (real ? 0.015 : 1) });
     }
-    if (g.act === 'fire') { const a = rnd(i, 66) * 6.28; return Object.assign(out, { x: here.x + 1.8 + Math.cos(a) * 0.9, z: here.z + 1 + Math.sin(a) * 0.9, dir: Math.atan2(-Math.cos(a), -Math.sin(a)), mode: 'sit' }); }
-    if (g.act === 'date') { const k = pairOf[i], sd = i < g.other ? -1 : 1, x = here.x + (rnd(k, 67) - 0.5) * 4 + sd * 0.27, z = here.z + rnd(k, 68) * 2.2; return Object.assign(out, { x, z, dir: -sd * Math.PI / 2, mode: 'stand', heart: true }); }
+    if (g.act === 'fire') { const a = rnd(i, 66) * 6.28, r = real ? 0.025 : 0.9, o = real ? 0.35 : 1; return Object.assign(out, { x: here.x + 1.8 * o + Math.cos(a) * r, z: here.z + o + Math.sin(a) * r, dir: Math.atan2(-Math.cos(a), -Math.sin(a)), mode: 'sit' }); }
+    if (g.act === 'date') { const k = pairOf[i], sd = i < g.other ? -1 : 1, o = real ? 0.15 : 1, x = here.x + (rnd(k, 67) - 0.5) * 4 * o + sd * (real ? 0.005 : 0.27), z = here.z + rnd(k, 68) * 2.2 * o; return Object.assign(out, { x, z, dir: -sd * Math.PI / 2, mode: 'stand', heart: true }); }
     // everyone else potters about
-    const pace = 14 + rnd(i, 69) * 10, q = Math.floor(ts / pace + rnd(i, 70)), f = Math.min(1, ((ts / pace + rnd(i, 70)) % 1) * 2.6);
-    const w = (k) => { const a = rnd(i, q + k, 71) * 6.28, r = Math.min(1, e / 12) * (0.6 + rnd(i, q + k, 72) * (SPOTS[g.where] ? 2 : 4.6)); return [here.x + Math.cos(a) * r, here.z + 0.2 + Math.abs(Math.sin(a)) * r * 0.75]; }, a = w(0), b = w(1);
+    const o1 = real ? 0.09 : 1, pace = (14 + rnd(i, 69) * 10) * (real ? 4 : 1), q = Math.floor(ts / pace + rnd(i, 70)), f = Math.min(1, ((ts / pace + rnd(i, 70)) % 1) * 2.6);
+    const w = (k) => { const a = rnd(i, q + k, 71) * 6.28, r = Math.min(1, e / 12) * (0.6 + rnd(i, q + k, 72) * (SPOTS[g.where] ? 2 : 4.6)) * o1; return [here.x + Math.cos(a) * r, here.z + 0.2 * o1 + Math.abs(Math.sin(a)) * r * 0.75]; }, a = w(0), b = w(1);
     return Object.assign(out, { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: f < 1 ? 'walk' : 'stand', inside: rnd(i, Math.floor(ts / 300 + rnd(i, 74)), 73) < (g.act === 'film' ? 0.85 : 0.5) });
   }
 
@@ -318,5 +321,5 @@
     return { temp: src.temp[i], precip: src.precip[i], snow: src.snow[i], cloud: src.cloud[i] / 100, wind: src.wind[i], dir: src.dir[i], code: src.code[i] };
   }
 
-  root.SIM = { N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
+  root.SIM = { get real() { return real; }, set real(v) { real = !!v; }, TRUE, CLIMB, N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
 })(typeof window === 'undefined' ? globalThis : window);

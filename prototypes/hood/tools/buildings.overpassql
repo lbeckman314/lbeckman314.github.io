@@ -1,0 +1,10 @@
+[out:json][timeout:90];
+(way["building"](45.255,-121.80,45.405,-121.59);
+relation["building"](45.255,-121.80,45.405,-121.59);
+way["amenity"="parking"](45.255,-121.80,45.405,-121.59);
+way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential|service|trunk_link|primary_link)$"](45.255,-121.80,45.405,-121.59);
+way["aerialway"](45.255,-121.80,45.405,-121.59);
+node["aerialway"="pylon"](45.255,-121.80,45.405,-121.59);
+way["piste:type"="downhill"](45.255,-121.80,45.405,-121.59);
+way["tourism"="camp_site"](45.255,-121.80,45.405,-121.59););
+out geom;

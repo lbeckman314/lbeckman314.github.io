@@ -1,6 +1,6 @@
 # Tiny Hood
 
-A throwaway prototype: Mt. Hood as a tiny living world, drawn 25 different ways.
+A throwaway prototype: Mt. Hood as a tiny living world, drawn 26 different ways.
 
     python3 -m http.server -d prototypes/hood   # then open http://localhost:8000
 
@@ -12,17 +12,36 @@ Not linked from, or built into, the Astro site.
 | `sim.js` | 240 residents and four cryptids as a pure function of the clock: no stored state, no networking |
 | `world.js` | Renderer: swappable terrain, trees, people and a post-processing shader |
 | `looks.js` | 23 of the looks. Add an entry here to add a look |
-| `vista.js` | The two 10 m looks: perspective camera, streamed terrain and forest, horizon |
+| `scale.js` | The true-scale look: real footprints, car parks, lift towers, streets, and the crowd renderer |
+| `crowd.js` | Everyone who isn't a named resident: a head count from published figures |
+| `town.js` | Baked buildings, car parks, lifts, streets and ski runs (107 KB) |
+| `vista.js` | Two more 10 m looks: perspective camera, streamed terrain and forest, horizon |
 | `detail.js` | Baked 10 m terrain and land cover (1.7 MB), fetched only when a 10 m look opens |
 | `app.js` | Camera, tools, panels, compare wipe |
 
-Tools (`tools/`): `build_data.py` and `build_detail.py` rebake the data, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m looks, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks, `test_crowd.cjs` checks the head count, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+
+## How many people?
+
+The true-scale look puts one party on each mapped parking stall (2.3 people a car on average, an assumption), then fills the stalls by day of week, season, weather and hour. Because car parks cap the crowd, the mapped area is a useful check: the Meadows lots come out at 3,953 stalls against 3,526 reported.
+
+| Figure | Value | Source |
+| --- | --- | --- |
+| Meadows skier visits | 393,000 a year | Forest Service, seen only as a search summary. Oregon Business said 450,000 to 500,000 in 2011 |
+| Timberline | about 350,000 skiers, 1.6 million sightseers a year | Oregon Business, 2011; the car parks can't hold this many on busy days, so the count is capped |
+| Meadows parking | 3,526 spaces | Wyeast Blog, 2014, from Forest Service documents; includes the Twilight lot, which was only proposed then |
+| Government Camp | 179 residents; about 470 homes | 2020 census; housing estimate |
+| Climbers | about 10,000 a year | Widely quoted estimate |
+| US 26 | 16,769 cars on an average January Saturday | Portland Monthly, 2020, seen only as a search summary; assumed to cover both directions |
+| Skibowl, Summit, OR 35, Timberline Road, sno-park use, guest occupancy | guesses | No published count found |
 
 Known shortcuts:
 
 - Visitors don't see each other yet. Snowmen and campfires are saved per browser.
 - Lift and ski speeds are toy speeds. Schedules, sunlight and the summit climb run at real pace.
-- Height is exaggerated and curved so the summit stands out. Timberline Lodge is nudged 350 m east to fit.
+- Height is exaggerated and curved so the summit stands out, and Timberline Lodge is nudged 350 m east to fit. The true-scale look does neither.
+- At true scale, building heights are estimated from floor counts or footprint size. Zoomed out, people are drawn larger than life so you can still see them.
+- True scale adds winter snow at ski bases, runs and sno-parks, wherever the snow line is.
 - Terrain beyond the map is 800 m data, so it looks soft up close.
 - Snow cover is estimated from elevation and season, not measured.
 

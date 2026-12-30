@@ -8,7 +8,7 @@
 
   function load() {
     return pending || (pending = (async () => {
-      if (!window.DETAIL) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'detail.js'; s.onload = ok; s.onerror = () => no(new Error('detail.js did not load')); document.head.append(s); });
+      const get = (f) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = () => no(new Error(f + ' did not load')); document.head.append(s); }); await Promise.all([window.DETAIL || get('detail.js'), window.TOWN || get('town.js')]);
       const D = window.DETAIL, un = async (b) => { const s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); };
       const [h, f, cover, wr, pi] = await Promise.all(D.parts.map(un)), wide = (b, n) => { const o = new Int32Array(n * n), m = n * n; for (let i = 0; i < m; i++) { const z = b[i] | (b[i + m] << 8); o[i] = z & 1 ? -((z + 1) >> 1) : z >> 1; } for (let j = 1; j < n; j++) for (let i = 0; i < n; i++) o[j * n + i] += o[(j - 1) * n + i]; for (let j = 0; j < n; j++) for (let i = 1; i < n; i++) o[j * n + i] += o[j * n + i - 1]; return o; };
       const n = D.n, hi = wide(h, n), H = new Float32Array(n * n); for (let i = 0; i < H.length; i++) H[i] = hi[i] / 2;
@@ -25,13 +25,13 @@
 
   class Vista extends World {
     terrain() {
-      const L = this.look, n = G.n, ex = 38 * L.ex, Y = this.Y = new Float32Array(n * n); this.high = (h) => (h > 866 ? Math.pow((h - 866) / 2542, 1.32) * ex : (h - 866) / 2542 * ex * 0.3);
+      const L = this.look, n = G.n, ex = 38 * L.ex, Y = this.Y = new Float32Array(n * n); this.high = L.real ? (h) => (h - 866) / 100 * L.ex : (h) => (h > 866 ? Math.pow((h - 866) / 2542, 1.32) * ex : (h - 866) / 2542 * ex * 0.3);
       const far = new Float32Array((G.r + 1) ** 2); for (let i = 0; i < far.length; i++) far[i] = this.high(G.F[i]); this.far = far; const o = G.r / 2 * G.rc, w1 = G.r + 1;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = j * n + i, e = Math.min(i, j, n - 1 - i, n - 1 - j); Y[c] = this.high(G.H[c]); if (e < 90) { // ease into the coarse landscape so there is no cliff at the edge
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = j * n + i, e = L.slab ? 99 : Math.min(i, j, n - 1 - i, n - 1 - j); Y[c] = this.high(G.H[c]); if (e < 90) { // ease into the coarse landscape so there is no cliff at the edge
         const x = ((i + 0.5) * U0 - 84 + o) / G.rc, z = ((j + 0.5) * U0 - 84 + o) / G.rc, a = x | 0, b = z | 0, f = x - a, g = z - b, k = b * w1 + a; const y = (far[k] * (1 - f) + far[k + 1] * f) * (1 - g) + (far[k + w1] * (1 - f) + far[k + w1 + 1] * f) * g; Y[c] = y + (Y[c] - y) * sm(0, 90, e); } }
       // level a little ground under the big buildings
-      for (const [x, z, r] of [[73, 84.9, 2.9], [105.5, 84.6, 2.6], [22.6, 116, 1.8], [70.8, 67.6, 1.1], [32, 111.6, 3], [37.5, 112, 2]]) { const y = this.bil(x, z), i0 = x / U0 | 0, j0 = z / U0 | 0, q = Math.ceil(r * 16); for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) { const c = (j0 + j) * n + i0 + i; Y[c] = y + (Y[c] - y) * sm(0.8, 1.6, Math.hypot(i, j) * U0 / r); } }
-      this.paint(); this.horizon(); this.focus = 100; this.chunks = []; this.queue = []; this.age = 0; this.step = 1; this.geoCache = {};
+      if (L.real) this.grade(Y, n); else for (const [x, z, r] of [[73, 84.9, 2.9], [105.5, 84.6, 2.6], [22.6, 116, 1.8], [70.8, 67.6, 1.1], [32, 111.6, 3], [37.5, 112, 2]]) { const y = this.bil(x, z), i0 = x / U0 | 0, j0 = z / U0 | 0, q = Math.ceil(r * 16); for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) { const c = (j0 + j) * n + i0 + i; Y[c] = y + (Y[c] - y) * sm(0.8, 1.6, Math.hypot(i, j) * U0 / r); } }
+      this.paint(); if (L.slab) this.slab(); else this.horizon(); this.focus = 100; this.chunks = []; this.queue = []; this.age = 0; this.step = 1; this.geoCache = {};
       const k = n / C; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) { let lo = 1e9, hi = -1e9; for (let j = 0; j <= C; j += 6) for (let i = 0; i <= C; i += 6) { const y = Y[Math.min(n - 1, b * C + j) * n + Math.min(n - 1, a * C + i)]; lo = Math.min(lo, y); hi = Math.max(hi, y); } const w = C * U0; this.chunks.push({ a, b, g: {}, t: {}, s: new T.Sphere(new T.Vector3((a + 0.5) * w - 84, (lo + hi) / 2, (b + 0.5) * w - 84), Math.hypot(w * 0.71, (hi - lo) / 2) + 1) }); }
       for (const c of this.chunks) this.ground8(c, 8);
     }
@@ -42,7 +42,7 @@
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const c = j * n + i, l = i ? c - 1 : c, r = i < n - 1 ? c + 1 : c, u = j ? c - n : c, d = j < n - 1 ? c + n : c, h = H[c], gx = (H[r] - H[l]) / 20, gz = (H[d] - H[u]) / 20, slope = Math.hypot(gx, gz), w = G.cover[c], n1 = G.noise(i * 0.7, j * 0.7), n2 = G.noise(i * 3.1 + 90, j * 3.1), pist = G.pi[c] & 7, ice = G.pi[c] >> 3;
         let s = sm(-110, 110, h - line - (n1 - 0.5) * 520 - (n2 - 0.5) * 160 + clamp(-gz, -0.8, 0.8) * 190); s *= 1 - 0.8 * sm(0.75, 1.5, slope + (n2 - 0.5) * 0.7);
-        if (cold && pist > 2) s = Math.max(s, 0.96); if (w === 5) s = Math.max(s, this.season === 'summer' ? 0.55 : 0.8);
+        if (cold && (pist > 2 || (this.white && this.white[c]))) s = Math.max(s, 0.96); if (w === 5) s = Math.max(s, this.season === 'summer' ? 0.55 : 0.8);
         if (w === 1) two(P.forest, n2); else if (w === 2) two(P.meadow, n1 * 0.6 + n2 * 0.4); else if (w === 3) two(P.dirt, n2); else if (w === 4 && slope < 0.3 && h < 1900) two(P.sand, n2); else two(P.rock, clamp(n2 * 0.8 + ((h * 0.021) % 1) * 0.35, 0, 1));
         const q = w === 1 ? s * 0.86 : s, S2 = P.snow[0], I = P.ice[0], iq = ice > 3 ? 0.5 * (1 - n2 * 0.7) : 0, ao = clamp(1 + (h - G.blur[c]) * 0.0075, 0.74, 1.12); for (let k = 0; k < 3; k++) A[c * 4 + k] = clamp((o[k] + (S2[k] + (I[k] - S2[k]) * iq - o[k]) * q) * ao, 0, 255);
         A[c * 4 + 3] = (G.wr[c] & 7) * 36; sn[c] = s * 255; const nx = -(Y[r] - Y[l]) / 0.2, nz = -(Y[d] - Y[u]) / 0.2, m = 1 / Math.hypot(nx, 1, nz); B[c * 4] = (nx * m * 0.5 + 0.5) * 255; B[c * 4 + 1] = (m * 0.5 + 0.5) * 255; B[c * 4 + 2] = (nz * m * 0.5 + 0.5) * 255; B[c * 4 + 3] = (G.wr[c] >> 3) * 36;
@@ -53,10 +53,10 @@
         s.fragmentShader = `uniform sampler2D mapA,mapN; uniform vec3 cRoad,cWater,cEarth; uniform float uTime,frozen; varying vec3 vP; ${cube ? 'varying vec2 vC; varying vec3 vNN;' : ''}
           float h2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n` + s.fragmentShader.replace('#include <color_fragment>', `
           vec2 uvw=${cube ? 'vC' : '(vP.xz+84.)/168.'}; vec4 A=texture2D(mapA,uvw), M=texture2D(mapN,uvw); float px=length(fwidth(vP.xz)), nr=smoothstep(.05,.004,px);
-          float a1=vn(vP.xz*9.), a2=vn(vP.xz*37.), a3=vn(vP.xz*140.); vec3 g=A.rgb; ${cube ? 'g*=.94+.12*h2(floor(uvw*1680.));' : 'g*=1.+nr*((a1-.5)*.16+(a2-.5)*.22+(a3-.5)*.2);'}
-          float road=smoothstep(.4,.6,M.a), wet=smoothstep(.45,.6,A.a); g=mix(g,cRoad*(.92+.16*a2),road); float rip=vn(vP.xz*22.+uTime*.35)*.6+vn(vP.xz*41.-uTime*.3)*.4; vec3 wc=mix(cWater*(.8+.4*rip)+pow(rip,7.)*.5*smoothstep(.09,.02,px),cWater*(.9+.12*a1+.08*step(.93,1.-abs(a2-.5)*2.)*smoothstep(.05,.01,px)),frozen); g=mix(g,wc,wet);
-          ${cube ? 'if(abs(vNN.y)<.5&&wet<.5) g=mix(g*.9,mix(g,cEarth,.45)*.85,1.-smoothstep(.62,.85,dot(g,vec3(.33))));' : ''} diffuseColor.rgb=g;`).replace('#include <normal_fragment_maps>', cube ? '' : `vec3 nw=M.rgb*2.-1.; nw.x+=nr*(vn(vP.xz*30.)-.5)*.3; nw.z+=nr*(vn(vP.zx*30.+9.)-.5)*.3; nw=mix(nw,vec3(0.,1.,0.),wet); normal=normalize((viewMatrix*vec4(nw,0.)).xyz);`);
-      }; this.gm.customProgramCacheKey = () => 'vista' + !!cube;
+          float a1=vn(vP.xz*9.), a2=vn(vP.xz*37.), a3=vn(vP.xz*140.); vec3 g=A.rgb; ${cube ? 'g*=.94+.12*h2(floor(uvw*1680.));' : 'g*=1.+nr*' + (L.calm || 1).toFixed(2) + '*((a1-.5)*.16+(a2-.5)*.22+(a3-.5)*.2);'}
+          float road=smoothstep(.4,.6,M.a)${this.look.real ? '*smoothstep(.02,.06,px)' : ''}, wet=smoothstep(.45,.6,A.a); g=mix(g,cRoad*(.92+.16*a2),road); float rip=vn(vP.xz*22.+uTime*.35)*.6+vn(vP.xz*41.-uTime*.3)*.4; vec3 wc=mix(cWater*(.8+.4*rip)+pow(rip,7.)*.5*smoothstep(.09,.02,px),cWater*(.9+.12*a1+.08*step(.93,1.-abs(a2-.5)*2.)*smoothstep(.05,.01,px)),frozen); g=mix(g,wc,wet);
+          ${cube ? 'if(abs(vNN.y)<.5&&wet<.5) g=mix(g*.9,mix(g,cEarth,.45)*.85,1.-smoothstep(.62,.85,dot(g,vec3(.33))));' : ''} diffuseColor.rgb=g;`).replace('#include <normal_fragment_maps>', cube ? '' : `vec3 nw=M.rgb*2.-1.; nw.x+=nr*(vn(vP.xz*30.)-.5)*.3; nw.z+=nr*(vn(vP.zx*30.+9.)-.5)*.3; ${this.look.facet ? 'vec3 fn=normalize(cross(dFdx(vP),dFdy(vP))); nw=mix(nw,fn*sign(fn.y),' + this.look.facet.toFixed(2) + ');' : ''} nw=mix(nw,vec3(0.,1.,0.),wet); normal=normalize((viewMatrix*vec4(nw,0.)).xyz);`);
+      }; this.gm.customProgramCacheKey = () => 'vista' + !!cube + !!L.real + (L.facet || 0) + (L.calm || 1);
     }
     horizon() { // 208 km of Oregon and Washington at 800 m, so there is something to look out at
       const n = G.r + 1, p = [], c = [], ix = [], pal = this.look.pal, F = pal.forest.map((h, i) => new T.Color(h).lerp(new T.Color(pal.tree[i]), 0.55)), M = new T.Color(pal.meadow[1]), R = new T.Color(pal.rock[0]), W = new T.Color(pal.snow[0]), q = new T.Color(), line = this.snowline(), o = G.r / 2 * G.rc;
@@ -93,19 +93,21 @@
       const cube = this.look.cubes, B = WORLD.Build, k = (f) => { const b = new B(); f(b); return b.geo(); }, g = (v) => new T.Color(v, v, v);
       this.treeGeo = cube ? [k((b) => { b.add('box', 0.62, 0.3, 0.62, 0, 0.26, 0, g(0.82)).add('box', 0.44, 0.3, 0.44, 0, 0.54, 0, g(0.95)).add('box', 0.24, 0.3, 0.24, 0, 0.84, 0, g(1.1)); }), k((b) => { b.add('box', 0.6, 0.5, 0.6, 0, 0.26, 0, g(0.86)).add('box', 0.3, 0.5, 0.3, 0, 0.74, 0, g(1.05)); }), k((b) => { b.add('box', 0.55, 0.9, 0.55, 0, 0.4, 0, g(0.95)); })]
         : [k((b) => { b.add('spike', 0.56, 0.5, 0.56, 0, 0.3, 0, g(0.72)).add('spike', 0.44, 0.44, 0.44, 0, 0.55, 0, g(0.92), 0.5).add('spike', 0.29, 0.4, 0.29, 0, 0.82, 0, g(1.12), 1); }), k((b) => { b.add('spike4', 0.56, 0.66, 0.56, 0, 0.34, 0, g(0.8)).add('spike4', 0.36, 0.6, 0.36, 0, 0.72, 0, g(1.08), 0.8); }), k((b) => { b.add('spike4', 0.56, 1, 0.56, 0, 0.5, 0, g(0.95)); })]; this.treeGeo.forEach((q) => this.trash.push(q));
-      this.tm = new T.MeshLambertMaterial({ vertexColors: true }); this.trash.push(this.tm); this.tm.onBeforeCompile = (s) => { s.uniforms.uTime = this.u.uTime; s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed.xz+=sin(uTime*1.4+instanceMatrix[3].xz*1.7)*.022*position.y*position.y;\n#endif'); };
+      this.tm = new T.MeshLambertMaterial({ vertexColors: true }); this.trash.push(this.tm); this.cut = { value: 0 }; this.tm.onBeforeCompile = (s) => { s.uniforms.uTime = this.u.uTime; s.uniforms.cut = this.cut; s.fragmentShader = 'uniform float cut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if(vViewPosition.z<cut*(.8+.2*fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5))) discard;'); // trees step aside for close-ups
+        s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n transformed.xz+=sin(uTime*1.4+instanceMatrix[3].xz*1.7)*.022*position.y*position.y;\n#endif'); };
       this.keepClear = [...Object.entries(S.P).filter(([q]) => q !== 'river' && q !== 'summit').map(([, q]) => [q.x, q.z, 1.9]), ...Object.values(S.SPOTS).map((q) => [q[1], q[2] - 0.4, 0.9])];
     }
     wood(c, tier) {
       if (c.t[tier] !== undefined) return c.t[tier]; const L = this.look, n = G.n, p = [0.42, 0.15, 0.06][tier] * L.density * (this.small ? 0.6 : 1) * (L.cubes ? 0.75 : 1), up = [1, 1.35, 1.95][tier], M = [], K = [], g = L.pal.tree.map((h) => new T.Color(h)), W = new T.Color(L.pal.dust), q = new T.Color(), box = this.keepClear.filter(([x, z, r]) => Math.abs(x - (c.a + 0.5) * 12) < 6 + r && Math.abs(z - (c.b + 0.5) * 12) < 6 + r);
       for (let j = c.b * C; j < (c.b + 1) * C; j++) for (let i = c.a * C; i < (c.a + 1) * C; i++) {
-        const k = j * n + i; if (G.cover[k] !== 1 || hash(k, 1) > p || G.wr[k] & 63 || (G.pi[k] & 7) > 2) continue; const x = (i + hash(k, 2)) * U0, z = (j + hash(k, 3)) * U0; if (box.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r)) continue;
-        const h = G.H[k], s = (0.17 + hash(k, 4) * 0.17) * up * (1 - 0.45 * sm(1550, 1950, h)) * (L.treeSize || 1), a = L.cubes ? 0 : hash(k, 5) * 6.28, cs = Math.cos(a) * s, sn = Math.sin(a) * s, y = (L.cubes && !tier ? this.cube(i, j, 1) : this.Y[k]) - 0.015; M.push(cs, 0, -sn, 0, 0, s * (0.9 + hash(k, 6) * 0.45), 0, 0, sn, 0, cs, 0, x - 84, y, z - 84, 1);
+        const k = j * n + i; if (G.cover[k] !== 1 || hash(k, 1) > p || G.wr[k] & 63 || (this.bare && this.bare[k]) || (G.pi[k] & 7) > 2) continue; const x = (i + hash(k, 2)) * U0, z = (j + hash(k, 3)) * U0; if (box.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r)) continue;
+        const h = G.H[k], s = (0.17 + hash(k, 4) * 0.17) * up * (1 - 0.45 * sm(1550, 1950, h)) * (L.treeSize || 1), a = L.cubes ? 0 : hash(k, 5) * 6.28, sl = L.slim || 1, cs = Math.cos(a) * s * sl, sn = Math.sin(a) * s * sl, y = (L.cubes && !tier ? this.cube(i, j, 1) : this.Y[k]) - 0.015; M.push(cs, 0, -sn, 0, 0, s * (0.9 + hash(k, 6) * 0.45), 0, 0, sn, 0, cs, 0, x - 84, y, z - 84, 1);
         const f = 0.8 + hash(k, 7) * 0.4; q.copy(g[hash(k, 8) * g.length | 0]).multiplyScalar(f * (0.86 + G.noise(i * 0.5, j * 0.5) * 0.3)).lerp(W, this.snowy[k] / 255 * (0.3 + hash(k, 9) * 0.4)); K.push(q.r, q.g, q.b);
       }
       if (!M.length) return (c.t[tier] = null); const o = new T.InstancedMesh(this.treeGeo[tier], this.tm, 1); o.instanceMatrix = new T.InstancedBufferAttribute(new Float32Array(M), 16); o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(K), 3); o.count = M.length / 16; o.boundingSphere = c.s; o.castShadow = tier < 2; o.receiveShadow = tier < 2; o.visible = false; this.scene.add(o); return (c.t[tier] = { m: o, at: this.age });
     }
     ribbons() { // the forest carries on past the map, thinning with distance
+      if (this.look.slab) return;
       const L = this.look, n = Math.round((this.small ? 14000 : 46000) * Math.min(1.5, L.density)), o = new T.InstancedMesh(this.treeGeo[2], this.tm, n), g = L.pal.tree.map((h) => new T.Color(h)), m = new T.Matrix4(), q = new T.Color(), w = G.r + 1, off = G.r / 2 * G.rc; let k = 0;
       for (let i = 0; k < n && i < n * 2; i++) { const d = 84 + Math.pow(hash(i, 21), 1.7) * 85, t = (hash(i, 22) * 2 - 1) * d, sd = hash(i, 23) * 4 | 0, x = sd < 2 ? t : sd === 2 ? d : -d, z = sd < 2 ? (sd ? d : -d) : t, a = (x + off) / G.rc, b = (z + off) / G.rc, c = (b | 0) * w + (a | 0), f = a % 1, e = b % 1, F = this.far, y = f + e < 1 ? F[c] + (F[c + 1] - F[c]) * f + (F[c + w] - F[c]) * e : F[c + w + 1] + (F[c + w] - F[c + w + 1]) * (1 - f) + (F[c + 1] - F[c + w + 1]) * (1 - e); if (G.noise(x * 6 + 900, z * 6 + 900) > 0.62) continue; const s = 0.42 + hash(i, 24) * 0.4; m.makeScale(s, s * (0.9 + hash(i, 25) * 0.5), s).setPosition(x, y - 0.05, z); o.setMatrixAt(k, m); q.copy(g[i % g.length]).multiplyScalar(0.75 + hash(i, 26) * 0.4); o.setColorAt(k++, q); }
       o.count = k; o.frustumCulled = false; this.trash.push(o); this.scene.add(o);
@@ -113,9 +115,9 @@
  quad() { super.quad(); this.cam = new T.PerspectiveCamera(L_FOV, 1, 1, 1500); Object.assign(this.pu, { eye: { value: new T.Vector3() }, far: { value: 100 }, sunV: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() } }); }
 
     camera(w, h) {
-      const v = this.view_, a = w / h, c = this.cam, t = Math.tan(L_FOV * PI / 360), hh = a < 1 ? v.v / Math.max(a, 0.62) * 0.8 : v.v, R = hh / t, near = 1 - sm(3, 45, v.v), p = clamp(v.pitch + (this.look.pitch - 0.6) - near * 0.16, 0.05, 1.5);
-      c.aspect = a; c.near = Math.max(0.05, R * 0.06); c.far = R + 1500; c.position.set(v.tx + Math.sin(v.az) * Math.cos(p) * R, v.ty + Math.sin(p) * R, v.tz + Math.cos(v.az) * Math.cos(p) * R);
-      if (Math.abs(c.position.x) < 84 && Math.abs(c.position.z) < 84) c.position.y = Math.max(c.position.y, this.bil(c.position.x + 84, c.position.z + 84) + 0.35); // never under the snow
+      const v = this.view_, a = w / h, c = this.cam, t = Math.tan(L_FOV * PI / 360), hh = a < 1 ? v.v / Math.max(a, 0.62) * 0.8 : v.v, R = hh / t, near = 1 - sm(3, 45, v.v), p = clamp(v.pitch + (this.look.pitch - 0.6) - near * 0.16, 0.05, 1.5), up = this.look.real ? clamp(R * 0.12, 0.025, 0.35) : 0.35;
+      c.aspect = a; c.near = Math.max(0.004, R * 0.06); c.far = R + 1500; c.position.set(v.tx + Math.sin(v.az) * Math.cos(p) * R, v.ty + Math.sin(p) * R, v.tz + Math.cos(v.az) * Math.cos(p) * R);
+      if (Math.abs(c.position.x) < 84 && Math.abs(c.position.z) < 84) c.position.y = Math.max(c.position.y, this.bil(c.position.x + 84, c.position.z + 84) + up); // never under the snow
       c.lookAt(v.tx, v.ty, v.tz); c.updateProjectionMatrix(); c.updateMatrixWorld(); this.hh = hh; this.R = R; return c;
     }
     render(R, x, y, w, h, dpr, cx, cw, shadows) {
@@ -150,5 +152,5 @@
       pal: { forest: ['#6c9355', '#7ca160'], meadow: ['#a8c46c', '#c6cf7c'], rock: ['#8b7f83', '#a19498'], snow: ['#eef1f7'], ice: ['#b5dff0'], sand: ['#d3c4a8', '#c2b295'], dirt: ['#b8a88c', '#c9ba9e'], road: ['#6d6a75'], water: ['#4aa3c9'], earth: ['#7a5f4b'], tree: ['#3f7a50', '#4b8a58', '#356b4a', '#5c9a5c'] }, sky: { day: ['#74b9e8', '#e3f2f6'] },
       glsl: POST('c=mix(c,1.-exp(-c*1.95),smoothstep(.35,1.,luma(c))); c=mix(vec3(luma(c)),c,1.12);') }
   );
-  window.VISTA = { load, Vista, get ready() { return !!G; } };
+  window.VISTA = { load, Vista, base, POST, AIR, get G() { return G; }, get ready() { return !!G; } };
 })();
