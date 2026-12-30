@@ -82,7 +82,7 @@
   const CAST = [{ hair: 1, hat: 2, eyes: 0, mouth: 0 }, { hair: 3, hat: 7, eyes: 0, mouth: 0 }, { hair: 2, hat: 1, eyes: 6, mouth: 0 }, { hair: 1, hat: 4, eyes: 5, mouth: 4 }, { hair: 1, hat: 1, eyes: 0, mouth: 5 }]; let made = null, madeC = 0; const lean = (t) => { const im = t.image; t.onUpdate = () => { im.data = null; }; }; // 40 MB the graphics card already has
   function crowd(small) { const c = small ? 128 : 192; if (made && madeC === c ) return made; const cells = [], FOLK = [...CAST, { alien: 1, ball: 'coat', plain: 1, hair: 0, hat: 0, legs: 1, top: 1 }]; for (const o of FOLK) for (let v = 0; v < 3; v++) for (let p = 0; p < COLS; p++) cells.push(draw(o, v, p)); madeC = c; made = sheet(cells, FOLK.length * 3, c, { coat: 0, skin: 1, hat: 2, hair: 3, trs: 4, ink: 7 }); made.forEach(lean); return made; }
   /** another renderer (or one that lost its memory) needs them drawn afresh */
-  const forget = () => { made = null; };
+  const forget = () => { if (made) made.forEach((t) => t.dispose()); made = null; };
   /** what a visitor's character looks like, in brush terms */
   const spec = (k) => { const { SKIN, HAIR, CLOTH, shade } = PERSON, tc = CLOTH[k.topC], ht = CLOTH[k.hatC]; return { hair: k.hair, hat: k.hat, top: k.top, legs: k.legs, eyes: k.eyes, mouth: k.mouth, gear: k.gear, coat: tc, skinC: SKIN[k.skin], hairC: HAIR[k.hairC], hatC: ht, legsC: CLOTH[k.legsC], gearC: CLOTH[k.gearC || 0], glove: k.top === 0 || k.top === 4 ? shade(ht, -0.1) : SKIN[k.skin], sleeve: k.top === 5 ? shade(tc, 0.6) : tc, top2: shade(tc, k.top === 3 || k.top === 4 ? 0.45 : -0.3), brim: shade(ht, k.hat === 4 ? -0.22 : 0.28), pom: '#fbf7ee', lens: '#f0a24a', scarf: k.hat && k.hat !== 5 ? ht : shade(tc, -0.25) }; };
   function figure(k) {

@@ -52,7 +52,7 @@
   const awake = async () => { for (let i = 0; i < 300 && !(st.worlds[0] && frame > 6 && !st.worlds[0].shy); i++) await new Promise((r) => setTimeout(r, 60)); };
   /** the mountain is put away while you're somewhere else, so only one place is ever in memory */
   const park = () => { if (st.away) return; st.away = true; say.clear(); st.worlds.forEach((w) => w && w.dispose()); st.worlds.length = 0; if (R) { R.renderLists.dispose(); R.setPixelRatio(1); R.setSize(2, 2, false); } };
-  const unpark = async () => { if (!st.away) return; size(); await grow(0); if (st.cmp && st.looks[1]) build(1); st.away = false; frame = 0; last = 0; if (R) await awake(); };
+  const unpark = async () => { if (!st.away) return; size(); BRUSH.forget(); await grow(0); if (st.cmp && st.looks[1]) build(1); st.away = false; frame = 0; last = 0; if (R) await awake(); };
   if (R) { let lost = 0; $('map').addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost++; quality = Math.max(0.5, quality * 0.75); }); $('map').addEventListener('webglcontextrestored', () => { BRUSH.forget(); if (lost > 3) { $('fail').hidden = false; return; } if (!st.away) { build(0); if (st.cmp) build(1); size(); } }); }
   let asked = [0, 0];
   async function wear(id, side = st.side) {
