@@ -7,7 +7,7 @@
   class Line {
     /** lay the line on the raw ground: ease the grades, then cut, fill, bridge or tunnel */
     constructor(w, Y, n) {
-      const R = window.RAILPATH, P = (this.P = []), m = R.p.length / 2; let x = 0, z = 0; for (let i = 0; i < m; i++) P.push([(x += R.p[i * 2]) / 1000, (z += R.p[i * 2 + 1]) / 1000]); this.m = m; const at = (i) => ((i % m) + m) % m, g = P.map((q) => w.bil(q[0], q[1])); let y = g.slice(); this.stops = R.stops;
+      const R = window.RAILPATH; const P = (this.P = []), m = R.p.length / 2; let x = 0, z = 0; for (let i = 0; i < m; i++) P.push([(x += R.p[i * 2]) / 1000, (z += R.p[i * 2 + 1]) / 1000]); this.m = m; const at = (i) => ((i % m) + m) % m, g = P.map((q) => w.bil(q[0], q[1])); let y = g.slice(); this.stops = R.stops;
       for (let k = 0; k < 70; k++) y = y.map((v, i) => v / 2 + (y[at(i - 1)] + y[at(i + 1)]) / 4); for (const [, s] of R.stops) { const h = g[s] + 0.004; for (let i = -14; i <= 14; i++) { const f = clamp((14 - Math.abs(i)) / 8, 0, 1); y[at(s + i)] += (h - y[at(s + i)]) * f * f * (3 - 2 * f); } } this.y = y; this.len = m * STEP;
       this.kind = y.map((v, i) => (v < g[i] - 0.13 ? -1 : v > g[i] + 0.05 ? 1 : 0)); for (let k = 0; k < 2; k++) this.kind = this.kind.map((v, i) => { const a = this.kind[at(i - 1)], b = this.kind[at(i + 1)]; return a === b ? a : v; });
       const cell = (v) => clamp(Math.floor(v * 10), 0, n - 1), near = new Map(); P.forEach(([x, z], i) => { for (let j = cell(z - 0.2); j <= cell(z + 0.2); j++) for (let q = cell(x - 0.2); q <= cell(x + 0.2); q++) { const d = Math.hypot(q / 10 + 0.05 - x, j / 10 + 0.05 - z), c = j * n + q, o = near.get(c); if (!o || d < o[0]) near.set(c, [d, i]); } });

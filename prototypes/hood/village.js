@@ -2,7 +2,8 @@
  * real one on its real spot; they are only drawn larger, until they nearly touch.
  */
 (function () {
-  const S = SIM, PI = Math.PI, h32 = S.h32, rnd = S.rnd, inRect = (...a) => INSIDE.inRect(...a), VILLAGES = [[24, 42.4, 108.4, 116.6]];
+  const HF = MAP.H, FX = MAP.fx, FZ = MAP.fz; 
+  const S = SIM, PI = Math.PI, h32 = S.h32, rnd = S.rnd, inRect = (...a) => INSIDE.inRect(...a), VILLAGES = [[FX(24), FX(42.4), FZ(108.4), FZ(116.6)]];
   const poly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
   /** a coarse index of everything solid, so "is there room here?" is quick */
@@ -12,7 +13,7 @@
     put(x, z, o) { const k = Math.floor(x) * 200 + Math.floor(z); let l = this.g.get(k); if (!l) this.g.set(k, (l = [])); l.push({ x, z, ...o }); }
     block(b, i) { for (const r of b.W) this.put(r[0], r[1], { rect: r, i, q: Math.hypot(r[2], r[3]) / 2 }); }
     dot(x, z, r) { this.put(x, z, { r }); }
-    clear(x, z, m, not = -1) { if (x < 1 || z < 1 || x > 167 || z > 167) return false; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const o of this.g.get((Math.floor(x) + a) * 200 + Math.floor(z) + c) || []) { const X = o.x - x, Z = o.z - z, e = (o.rect ? o.q : o.r) + m; if (X * X + Z * Z < e * e && (!o.rect || (o.i !== not && inRect(o.rect, x, z, m)))) return false; } return !this.lots.some(([a, b, c, d, p]) => x > a - m && x < b + m && z > c - m && z < d + m && poly(p, x, z)); }
+    clear(x, z, m, not = -1) { if (x < 1 || z < 1 || x > HF * 2 - 1 || z > HF * 2 - 1) return false; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const o of this.g.get((Math.floor(x) + a) * 200 + Math.floor(z) + c) || []) { const X = o.x - x, Z = o.z - z, e = (o.rect ? o.q : o.r) + m; if (X * X + Z * Z < e * e && (!o.rect || (o.i !== not && inRect(o.rect, x, z, m)))) return false; } return !this.lots.some(([a, b, c, d, p]) => x > a - m && x < b + m && z > c - m && z < d + m && poly(p, x, z)); }
     fits(rects, m, not) { return rects.every(([x, z, w, d, th]) => { const c = Math.cos(th), s = Math.sin(th), nu = Math.max(2, Math.ceil(w / 0.045)), nv = Math.max(2, Math.ceil(d / 0.045)); for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (i && j && i < nu && j < nv) continue; const u = (i / nu - 0.5) * w, v = (j / nv - 0.5) * d; if (!this.clear(x + u * c - v * s, z + u * s + v * c, m, not)) return false; } return true; }); }
   }
 
@@ -20,13 +21,15 @@
   function plan(w) {
     const L = w.look; for (const b of w.town) { b.area = b.w.reduce((a, q) => Math.max(a, q[2] * q[3]), 0); const t = b.w.reduce((a, q) => a + q[2] * q[3], 0) || 1; b.x = b.w.reduce((a, q) => a + q[0] * q[2] * q[3], 0) / t; b.z = b.w.reduce((a, q) => a + q[1] * q[2] * q[3], 0) / t; b.f = 1; b.W = b.w; } if (!L.snug) return;
     const R = (w.space = new Room4(w)), grow = (b, f) => b.w.map(([x, z, a, d, th]) => [b.x + (x - b.x) * f, b.z + (z - b.z) * f, a * f, d * f, th]);
-    w.town.forEach((b, i) => { if (!b.w.length) return; const top = b.area > 0.3 ? 1.2 : b.area > 0.07 ? 1.45 : 2.4; for (let f = top; f > 1.08; f -= 0.08) { const W = grow(b, f); if (R.fits(W, 0.012, i)) { b.f = f; b.W = W; R.block(b, i); break; } } if (b.f === 1 && b.area < 0.07) { b.f = 1.12; b.W = grow(b, 1.12); R.block(b, i); } });
+    w.town.forEach((b, i) => { if (!b.w.length) return; const top = b.area > 0.3 ? 1.2 : b.area > 0.07 ? 1.45 : 2.4; for (let f = top; f > 1.08; f -= 0.08) { const W = grow(b, f); if (R.fits(W, 0.012, i)) { b.f = f; b.W = W; R.block(b, i); break; } } if (b.f === 1 && b.area < 0.07) { b.f = 1.12; b.W = grow(b, 1.12); R.block(b, i); }
+      if (b.n === 'Timberline Lodge') { const x = b.x + (69.44 + b.o[0] - b.x) * b.f, z = b.z + (82.11 + b.o[1] - b.z) * b.f, s = 0.25 * b.f; b.hub = [x, z]; b.W = [[x, z, s, s, 0], ...b.W.slice().sort((p, q) => q[2] * q[3] - p[2] * p[3]).slice(0, 8)]; } // the headhouse is a room of its own
+    });
   }
 
   /** lamps, bulbs, stalls, fires, gardens: anything that says somebody lives here */
   function dress(w, B, D, W) {
     const R = w.space, L = w.look, p = L.pal, T = THREE, spots = (w.spots = []), y3 = (x, z) => w.bil(x, z), post = '#4a3a34', wood = '#8a5f3e', coat = p.coats, warm = ['#ffd98a', '#ffb86a', '#fff0c8', '#ff9f7a'], winter = w.season === 'winter', white = p.dust; if (!R) return;
-    const box = (G, a, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0, k = 'box') => G.add(k, a, h, d, x - 84, y, z - 84, c, ry, rx, rz);
+    const box = (G, a, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0, k = 'box') => G.add(k, a, h, d, x - HF, y, z - HF, c, ry, rx, rz);
     // --- street lamps, and bulbs zig-zagging over the streets with the most going on ---
     const shops = w.town.filter((b) => b.n && INSIDE.enter(b)), busy = (x, z) => shops.some((b) => Math.hypot(b.x - x, b.z - z) < 0.62); let bulbs = 0, posts = 0; const lampAt = (x, z) => { const y = y3(x, z); box(D, 0.0035, 0.062, 0.0035, x, y + 0.031, z, post); box(D, 0.012, 0.003, 0.012, x, y + 0.071, z, post); box(W, 0.008, 0.01, 0.008, x, y + 0.065, z, '#fff'); w.lamps.push([x, y + 0.065, z, 0.2]); w.pool(x, z, 0.16, 0.8); };
     for (const [wd, P] of w.streets) if (wd < 0.09) { let run = 0.2; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], len = Math.hypot(bx - ax, bz - az) || 1e-6, tx = (bx - ax) / len, tz = (bz - az) / len; for (let q = 0; q < len; q += 0.05) { run += 0.05; const x = ax + tx * q, z = az + tz * q; if (run < 0.3 || !(VILLAGES.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) || busy(x, z))) continue; run = 0; const o = wd / 2 + 0.014, s = posts++ % 2 ? 1 : -1; if (R.clear(x - tz * s * (o + 0.004), z + tx * s * (o + 0.004), 0.002)) lampAt(x - tz * s * o, z + tx * s * o);
@@ -43,7 +46,7 @@
     const fire = (x, z, k) => { const y = y3(x, z); for (let i = 0; i < 7; i++) box(D, 0.008, 0.007, 0.007, x + Math.cos(i * 0.9) * 0.016, y + 0.002, z + Math.sin(i * 0.9) * 0.016, '#8d8478', i, 0, 0, 'gem'); for (let i = 0; i < 3; i++) box(D, 0.026, 0.005, 0.005, x, y + 0.005, z, wood, i * 1.05); box(W, 0.013, 0.022, 0.013, x, y + 0.014, z, '#ff9a3c', 0, 0, 0, 'cone'); box(W, 0.007, 0.014, 0.007, x + 0.004, y + 0.011, z, '#ffe08a', 0, 0, 0, 'cone'); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + k; box(D, 0.034, 0.008, 0.009, x + Math.sin(a) * 0.046, y + 0.005, z + Math.cos(a) * 0.046, wood, a); } (w.fires = w.fires || []).push([x, y + 0.012, z]); w.pool(x, z, 0.26, 0.6); w.smokes.push([x, y + 0.02, z]); R.dot(x, z, 0.06); spots.push({ x, z, r: 0.046, k: 'fire' }); };
     const G = VISTA.G, wet = (x, z) => [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => (G.wr[Math.floor(z * 10 + b) * G.n + Math.floor(x * 10 + a)] & 7) > 0));
     const gather = (cx, cz, r, nf, ns, sd) => { let f = 0, s = 0; for (let i = 0; i < 420 && (f < nf || s < ns); i++) { const d = Math.sqrt(rnd(i, sd, 571)) * r, a = rnd(i, sd, 572) * 6.28, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, st = f >= nf || (s < ns && i % 3); if (wet(x, z) || !R.clear(x, z, st ? 0.05 : 0.075)) continue; if (st) { let b = 9, dir = 0; for (const q of w.kerb) { const e = Math.hypot(q[0] - x, q[1] - z); if (e < b) { b = e; dir = Math.atan2(q[0] - x, q[1] - z); } } stall(x, z, b < 0.5 ? dir : a, s++ + sd); } else fire(x, z, f++); } };
-    gather(35.6, 112.2, 1.3, 7, 8, 1); gather(33.6, 112.2, 1.4, 6, 4, 2); gather(37.6, 112.2, 1.5, 6, 3, 3); gather(29, 112.4, 2.2, 7, 3, 4); for (const [k, q] of Object.entries(w.plan.base)) gather(q[0], q[1], k === 'summit' ? 0.5 : 0.75, k === 'summit' ? 2 : 5, k === 'summit' ? 2 : 8, 10 + k.length); gather(S.P.trillium.x, S.P.trillium.z + 1.4, 1.6, 4, 2, 7);
+    gather(FX(35.6), FZ(112.2), 1.3, 7, 8, 1); gather(FX(33.6), FZ(112.2), 1.4, 6, 4, 2); gather(FX(37.6), FZ(112.2), 1.5, 6, 3, 3); gather(FX(29), FZ(112.4), 2.2, 7, 3, 4); for (const [k, q] of Object.entries(w.plan.base)) gather(q[0], q[1], k === 'summit' ? 0.5 : 0.75, k === 'summit' ? 2 : 5, k === 'summit' ? 2 : 8, 10 + k.length); gather(S.P.trillium.x, S.P.trillium.z + (MAP.old ? 1.4 : 0.9), 1.6, 4, 2, 7);
   }
   window.VILLAGE = { plan, dress };
 })();

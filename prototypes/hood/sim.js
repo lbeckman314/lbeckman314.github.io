@@ -6,7 +6,7 @@
  */
 (function (root) {
   const D = root.HOOD, SEED = 1937; // the year Timberline Lodge was dedicated
-  const N = D.n;
+  const N = D.n, M = root.MAP || { old: true, fx: (x) => x, fz: (z) => z }, two = (p) => [M.fx(p[0]), M.fz(p[1])];
 
   // ---- deterministic randomness (integer maths only) ----
   function h32(...k) {
@@ -72,7 +72,8 @@
   // ---- road network ----
   // the same places on a true-scale map, where nothing needs elbow room
   const TRUE = { lodge: { x: 69.5, z: 82.55 }, silcox: { x: 70.84, z: 67.35 }, meadows: { x: 105.4, z: 81.75 }, skibowl: { x: 20.6, z: 115.4 }, govy: { x: 34.6, z: 112.25 } };
-  let real = false;
+  if (!M.old) for (const k in P) { const p = Object.assign(P[k], TRUE[k] || {}); [p.x, p.z] = two([p.x, p.z]); if (TRUE[k]) Object.assign(TRUE[k], { x: p.x, z: p.z }); } if (!M.old) for (const k in SPOTS) SPOTS[k].splice(1, 2, ...two([SPOTS[k][1], SPOTS[k][2]]));
+  let real = !M.old;
   const nodes = [], adj = [], key = new Map();
   function node(p) {
     const k = p[0] + ',' + p[1];
@@ -127,9 +128,9 @@
     meadows: ['Mount Hood Express', 'Cascade Express', 'Daisy', 'Stadium Express', 'Vista Express', 'Easy Rider', 'Buttercup'].map(lift),
     skibowl: ['Lower Bowl Chair Lift', 'Upper Bowl Chair Lift', 'Multorpor', 'Cascade'].map(lift)
   };
-  const TRAILS = D.trails.map((t) => ({ n: t[0], ...measure(t[1]) })).filter((t) => t.len > 9 && t.pts.every((p) => p[1] > 45));
+  const TRAILS = D.trails.map((t) => ({ n: t[0], ...measure(t[1]) })).filter((t) => t.len > (M.old ? 9 : 3) && t.pts.every((p) => p[1] > M.fz(45)));
   // the classic south side route: lodge, Silcox, Palmer, Crater Rock, Hogsback, summit
-  const CLIMB = measure([[69.6, 82.6], [70.4, 75], [70.8, 67], [72.5, 58], [74.4, 51], [77, 45.5], [79.4, 41.5], [80.4, 38.4], [81.4, 35.6]]);
+  const CLIMB = measure([[69.6, 82.6], [70.4, 75], [70.8, 67], [72.5, 58], [74.4, 51], [77, 45.5], [79.4, 41.5], [80.4, 38.4], [81.4, 35.6]].map(two));
 
   // ---- residents ----
   const COUNT = 240;
@@ -157,7 +158,7 @@
   for (let k = 0; k < PAIRS; k++) { const a = order[2 * k], b = order[2 * k + 1]; partner[a] = b; partner[b] = a; pairOf[a] = pairOf[b] = k; }
   const ARC = [['strangers who keep sharing a chairlift', 0.12], ['friends', 0.14], ['quietly smitten', 0.12], ['dating', 0.22], ['in love', 0.24], ['not speaking, over a board game', 0.05], ['back together', 0.11]];
   function romance(i, t) {
-    const k = pairOf[i]; if (k < 0) return null;
+    const k = pairOf[i]; if (!(k >= 0)) return null;
     const len = 60 + h32(k, 80) % 120, d = clock(t).day + h32(k, 81) % len, f = (d % len) / len;
     let acc = 0, s = 0; while (s < ARC.length - 1 && f >= acc + ARC[s][1]) acc += ARC[s++][1];
     return { who: partner[i], pair: k, stage: s, label: ARC[s][0], days: Math.floor((f - acc) * len) + 1 };
@@ -168,6 +169,7 @@
   const place = (k) => (real && TRUE[k] ? { ...P[k], ...TRUE[k] } : P[k]) || { n: SPOTS[k][0], x: SPOTS[k][1], z: SPOTS[k][2] };
   const plans = new Map();
   function plan(i, day, season) {
+    if (i >= COUNT) return root.SIM.planner(i, day, season);
     const id = i + '|' + day + '|' + season; if (plans.has(id)) return plans.get(id);
     if (plans.size > 4000) plans.clear();
     const p = people[i], r = (n) => rnd(i, day, n), S = [], snow = season === 'winter' || season === 'spring';
@@ -214,7 +216,7 @@
     if (s > 0) {
       const from = spot(S[s - 1]), dist = Math.hypot(from.x - here.x, from.z - here.z);
       if (dist > 0.1) {
-        const far = dist > 9, m = far ? route(from, here) : measure([[from.x, from.z], [here.x, here.z]]), v = real ? (far ? 0.17 : 0.013) : far ? 1.25 : 0.4; t0 = m.len / v;
+        const far = dist > (M.old ? 9 : 4), m = far ? route(from, here) : measure([[from.x, from.z], [here.x, here.z]]), v = real ? (far ? 0.17 : 0.013) : far ? 1.25 : 0.4; t0 = m.len / v;
         if (sec < t0) { const [x, z, d] = along(m, sec * v); return Object.assign(out, { x, z, dir: d, mode: far ? 'drive' : 'walk', to: g }); }
       }
     }
@@ -239,8 +241,9 @@
     }
     if (g.act === 'skate' || g.act === 'paddle') {
       const a = ts * (real ? 0.02 : 0.12) + rnd(i, 61) * 6.28, r = 0.8 + rnd(i, 62) * 1.1;
-      return Object.assign(out, { x: 47.6 + Math.cos(a) * r * 0.8, z: 149.8 + Math.sin(a) * r * 1.5, dir: -a, mode: g.act });
+      return Object.assign(out, { x: M.fx(47.6) + Math.cos(a) * r * 0.8, z: M.fz(149.8) + Math.sin(a) * r * (M.old ? 1.5 : 1), dir: -a, mode: g.act });
     }
+    if (g.act === 'sled') { const T = 58, q = (ts + rnd(i, 61) * T) % T, dn = q > 45, k = dn ? 1 - (q - 45) / 13 : q / 45, a = [here.x - 0.75 - rnd(i, 62) * 0.3, here.z - 0.25], b = [a[0] - 0.1, a[1] - 0.5]; return Object.assign(out, { x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k, dir: Math.atan2(b[0] - a[0], b[1] - a[1]) + (dn ? Math.PI : 0), mode: dn ? 'sled' : 'walk' }); }
     if (g.act === 'hoops') {
       const o1 = real ? 0.1 : 1, q = Math.floor(ts / 2.2), f = (ts / 2.2) % 1, w = (k) => [here.x + (rnd(i, q + k, 63) - 0.5) * 2.4 * o1, here.z + (rnd(i, q + k, 64) - 0.5) * 1.6 * o1], a = w(0), b = w(1);
       return Object.assign(out, { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, dir: Math.atan2(b[0] - a[0], b[1] - a[1]), mode: 'walk', up: h32(i, q, 65) % 4 ? 0 : Math.sin(f * Math.PI) * 0.5 * (real ? 0.015 : 1) });
@@ -254,18 +257,18 @@
   }
 
   function doing(i, t, season) {
-    const s = where(i, t, season), g = s.seg, pn = (k) => (k === 'trail' ? 'a trail' : place(k).n);
+    const s = root.SIM.where(i, t, season), g = s.seg, pn = (k) => (k === 'trail' ? 'a trail' : place(k).n);
     if (s.mode === 'drive') return 'driving to ' + (s.to.act === 'sleep' ? 'bed' : s.to.act === 'ski' ? LIFTS[s.to.lift].n : pn(s.to.where));
     const b = people[i].board ? 'snowboarding' : 'skiing';
-    return {
+    const act = s.act === 'stroll' ? 'stroll' : g.act; return {
       sleep: 'asleep at ' + pn(g.where), eat: 'eating at ' + pn(g.where), work: 'working at ' + pn(g.where), film: 'at the pictures',
       ski: s.mode === 'lift' ? 'riding ' + (s.lift && s.lift.n) : b + ' off ' + (s.lift || LIFTS[g.lift] || {}).n + (g.night ? ' under the lights' : ''),
       hike: 'on ' + ((s.trail && s.trail.n) || 'an unnamed trail'), climb: s.topped ? 'standing on the summit' : 'climbing the south side',
-      skate: 'skating on Trillium Lake', paddle: 'paddling on Trillium Lake', hoops: 'playing pickup basketball', fire: 'at a campfire', date: g.note
-    }[g.act];
+      sled: s.mode === 'sled' ? 'sledding, screaming' : 'hauling a sled uphill', stroll: 'out for a wander in Government Camp', visit: 'having a chat', skate: 'skating on Trillium Lake', paddle: 'paddling on Trillium Lake', hoops: 'playing pickup basketball', fire: 'at a campfire', date: g.note
+    }[act];
   }
   function thought(i, t, wx, season) {
-    const p = people[i], s = where(i, t, season), l = romance(i, t), k = Math.floor(t / 20000), o = [];
+    const p = people[i], s = root.SIM.where(i, t, season), l = romance(i, t), k = Math.floor(t / 20000), o = [];
     const them = l && people[l.who].name.split(' ')[0];
     if (s.mode === 'sleep') return pick(['zzz', 'zzz… no, YOU groom it…', 'zzz… huckleberries…'], i, k);
     if (s.mode === 'lift') o.push('Do not drop the glove. Do not drop the glove.', 'This is the best chair. Everyone else is wrong.', 'Is that a person or a very still tree?');
@@ -284,10 +287,10 @@
 
   // ---- strange things, on the same shared clock ----
   const CRYPTIDS = [
-    { id: 'yeti', n: 'the Yeti', near: 'the upper glaciers', path: measure([[88, 38], [92, 44], [90, 50], [84, 54], [80, 52], [86, 45], [88, 38]]), v: 0.3, win: [[0, 24]] },
-    { id: 'bigfoot', n: 'Bigfoot', near: 'the woods above Trillium', path: measure([[58, 128], [62, 133], [60, 140], [54, 141], [52, 134], [58, 128]]), v: 0.35, win: [[5, 9], [16, 21]] },
-    { id: 'nessie', n: 'Trilly the lake monster', near: 'Trillium Lake', path: measure([[46.6, 148.6], [48.6, 149.2], [48.6, 151], [47, 151], [46.6, 148.6]]), v: 0.2, win: [[0, 24]] },
-    { id: 'ufo', n: 'a UFO', near: 'the summit', path: measure([[60, 60], [82, 35], [100, 60], [76, 78], [60, 60]]), v: 1.1, win: [[19, 24], [0, 5]] }
+    { id: 'yeti', n: 'the Yeti', near: 'the upper glaciers', path: measure([[88, 38], [92, 44], [90, 50], [84, 54], [80, 52], [86, 45], [88, 38]].map(two)), v: 0.3, win: [[0, 24]] },
+    { id: 'bigfoot', n: 'Bigfoot', near: 'the woods above Trillium', path: measure([[58, 128], [62, 133], [60, 140], [54, 141], [52, 134], [58, 128]].map(two)), v: 0.35, win: [[5, 9], [16, 21]] },
+    { id: 'nessie', n: 'Trilly the lake monster', near: 'Trillium Lake', path: measure([[46.6, 148.6], [48.6, 149.2], [48.6, 151], [47, 151], [46.6, 148.6]].map(two)), v: 0.2, win: [[0, 24]] },
+    { id: 'ufo', n: 'a UFO', near: 'the summit', path: measure([[60, 60], [82, 35], [100, 60], [76, 78], [60, 60]].map(two)), v: 1.1, win: [[19, 24], [0, 5]] }
   ];
   function cryptid(k, t) {
     const c = CRYPTIDS[k], m = clock(t), hr = m.min / 60, slot = Math.floor(m.min / 20);
@@ -304,7 +307,7 @@
     const o = [], f = (i) => people[i].name.split(' ')[0];
     for (let k = 0; k < 4; k++) { const c = cryptid(k, t); if (c.on) o.push({ x: c.x, z: c.z, s: 'Somebody just saw ' + c.n + ' near ' + c.near + '.' }); }
     for (const p of people) {
-      const s = where(p.i, t, season);
+      if (p.none) continue; const s = root.SIM.where(p.i, t, season);
       if (s.act === 'date' && p.i < s.seg.other && s.mode === 'stand') o.push({ who: p.i, s: `${f(p.i)} and ${f(s.seg.other)} are ${s.seg.note}.` });
       else if (s.topped) o.push({ who: p.i, s: `${f(p.i)} is standing on top of Oregon.` });
       else if (s.climb && h32(p.i, 95) % 3 === 0) o.push({ who: p.i, s: `${f(p.i)} is climbing the south side.` });
@@ -321,5 +324,5 @@
     return { temp: src.temp[i], precip: src.precip[i], snow: src.snow[i], cloud: src.cloud[i] / 100, wind: src.wind[i], dir: src.dir[i], code: src.code[i] };
   }
 
-  root.SIM = { get real() { return real; }, set real(v) { real = !!v; }, TRUE, CLIMB, N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, TRAITS, dayPlan: plan, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
+  root.SIM = { COUNT,  get real() { return real; }, set real(v) { real = !!v; }, TRUE, CLIMB, N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, TRAITS, dayPlan: plan, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
 })(typeof window === 'undefined' ? globalThis : window);

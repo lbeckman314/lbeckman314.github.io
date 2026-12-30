@@ -3,7 +3,7 @@
   const S = SIM, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), hx = (h) => { const c = new THREE.Color(h); return [c.r * 255, c.g * 255, c.b * 255]; }, mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), css = (c, a = 1) => `rgba(${c.map(Math.round)},${a})`;
 
   function draw(w, px, G) {
-    const L = w.look, p = L.pal, cv = document.createElement('canvas'); cv.width = cv.height = px; const g = cv.getContext('2d'), n = G.n, q = n / px, big = px > 600, im = g.createImageData(px, px), D = im.data, paper = hx(L.ui.paper), ink = hx(L.ui.ink), snow = mix(paper, [255, 255, 255], 0.75), wood = mix(paper, hx(p.forest[0]), 0.62), field = mix(paper, hx(p.meadow[0]), 0.5), rock = mix(paper, hx(p.rock[0]), 0.4), blue = mix(paper, hx(p.water[0]), 0.72), H = G.H, u = px / 168;
+    const L = w.look, p = L.pal, cv = document.createElement('canvas'); cv.width = cv.height = px; const g = cv.getContext('2d'), n = G.n, q = n / px, big = px > 600, im = g.createImageData(px, px), D = im.data, paper = hx(L.ui.paper), ink = hx(L.ui.ink), snow = mix(paper, [255, 255, 255], 0.75), wood = mix(paper, hx(p.forest[0]), 0.62), field = mix(paper, hx(p.meadow[0]), 0.5), rock = mix(paper, hx(p.rock[0]), 0.4), blue = mix(paper, hx(p.water[0]), 0.72), H = G.H, u = px / MAP.N;
     const at = (i, j) => Math.min(n - 1, (j + 0.5) * q | 0) * n + Math.min(n - 1, (i + 0.5) * q | 0), step = big ? 100 : 250;
     for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
       const c = at(i, j), e = at(Math.min(px - 1, i + 1), j), s = at(i, Math.min(px - 1, j + 1)), h = H[c], sn = w.snowy[c] / 255, k = G.cover[c], nz = G.noise(i * 0.9, j * 0.9) - 0.5; let v = k === 1 ? wood : k === 2 ? field : rock; if (sn > 0.45 + nz * 0.3) v = snow; else if (sn > 0.2) v = mix(v, snow, 0.4);

@@ -8,22 +8,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="map" tabindex="0" aria-label="Isometric map of Mt. Hood. Drag to move, scroll or pinch to zoom."></canvas>
+<canvas id="map" tabindex="0" aria-label="Model of Mt. Hood. Drag to move, pinch or scroll to zoom, drag with two fingers to tilt."></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
 <div id="labels"></div>
 <div id="wipe" hidden><button id="sideA"></button><button id="sideB"></button><button id="wipeGrip" aria-label="Drag to compare the two looks"></button></div>
 
 <header>
-  <h1>Tiny Hood</h1>
-  <button id="status" aria-expanded="false" aria-controls="panel"><span id="when">Waking the mountain</span><span id="wx"></span></button>
+  <button id="status" aria-expanded="false" aria-controls="panel" aria-label="Time, weather and places"><i id="sky"></i><span class="st"><b id="h1">Tiny Hood</b><span><span id="when">Waking the mountain</span><span id="wx"></span></span></span></button>
 </header>
-
-<div id="turn" aria-label="Camera"><button id="tl" aria-label="Turn left"></button><button id="tilt" aria-label="Change tilt"></button><button id="tr" aria-label="Turn right"></button></div>
-<nav id="tools" aria-label="Things you can do"></nav>
 
 <aside id="card" hidden aria-live="polite">
   <button class="x" id="cardX" aria-label="Close"></button>
-  <h2 id="cName"></h2><p id="cJob"></p><p id="cDo"></p><blockquote id="cSay"></blockquote><p id="cLove"></p><p id="cPeer" hidden></p><p id="cPast" hidden></p>
-  <div class="row"><button id="cFollow" class="b">Follow</button><button id="cTalk" class="b" hidden>Talk</button><button id="cStory" class="b" hidden>Story</button><button id="cEyes" class="b" hidden>Their eyes</button><button id="cPartner" class="b" hidden></button></div>
+  <div class="top"><i id="cFace"></i><div><h2 id="cName"></h2><p id="cDo"></p></div></div>
+  <p id="cJob"></p><blockquote id="cSay"></blockquote><p id="cLove"></p>
+  <div id="cFolk" hidden></div><p id="cPast" hidden></p>
+  <div class="row"><button id="cTalk" class="b pri" hidden>Talk</button><button id="cFollow" class="b">Follow</button><button id="cStory" class="b" hidden>Story</button><button id="cEdit" class="b" hidden>Change</button><button id="cPartner" class="b" hidden></button></div>
 </aside>
 
 <section id="tale" hidden aria-label="People and their stories">
@@ -32,26 +31,36 @@
   <div class="row"><button class="b" id="taleBack" hidden>Back</button><input id="taleFind" type="search" autocomplete="off"><button class="b" id="taleGo">Find</button></div>
   <div id="taleBody"></div>
 </section>
-<section id="talk" hidden aria-label="Conversation"><button class="x" id="talkX" aria-label="Say goodbye"></button><h2 id="talkN"></h2><div id="talkLog" aria-live="polite"></div><div id="talkAsk" class="chips"></div></section>
-<div id="dash" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice"><g class="bikeD"><path d="M60 84c40-34 90-26 140-26s100-8 140 26" fill="none" stroke="#3b3a44" stroke-width="11" stroke-linecap="round"/><path d="M60 84l-22 10M340 84l22 10" stroke="#a5462f" stroke-width="16" stroke-linecap="round"/><path d="M192 56h16v64h-16z" fill="#c9862f"/><circle cx="238" cy="52" r="9" fill="#e9d9a8"/></g><g class="carD"><path d="M-40 120V84c60-26 420-26 480 0v36z" fill="#6b3f2b"/><path d="M-40 88c60-26 420-26 480 0" fill="none" stroke="#e9d9b5" stroke-width="4"/><circle cx="130" cy="122" r="44" fill="none" stroke="#2d2a33" stroke-width="10"/></g><g class="ufoD"><path d="M-40 120V98c80-34 400-34 480 0v22z" fill="#8d99ad"/><circle cx="120" cy="100" r="7" fill="#ff7a9a"/><circle cx="165" cy="93" r="7" fill="#ffe27a"/><circle cx="235" cy="93" r="7" fill="#7af0c8"/><circle cx="280" cy="100" r="7" fill="#ffb45e"/></g></svg></div>
-<div id="hud"><p id="hint"></p><div class="row" id="acts"><button id="doTalk" class="b" hidden></button><button id="doDoor" class="b" hidden></button></div><div class="row"><div id="hows"><button data-how="walk">Walk</button><button data-how="bike">Bike</button><button data-how="car">Drive</button><button data-how="saucer">Saucer</button></div><button id="fpX" class="b">Back up</button></div></div>
-<div id="stick" aria-hidden="true"><i id="knob"></i></div>
 
-<section id="panel" hidden aria-label="Sky and tweaks">
+<section id="talk" hidden aria-label="Conversation">
+  <button class="x" id="talkX" aria-label="Close the conversation"></button>
+  <div class="top"><i id="talkF"></i><div><h2 id="talkN"></h2><p id="talkS"></p></div><i id="talkH" role="img"></i></div>
+  <div id="talkLog" aria-live="polite"></div><div id="talkAsk"></div>
+  <div id="talkGive"><button data-k="cocoa">Give a cocoa</button><button data-k="ball">Throw a snowball</button></div>
+</section>
+
+<section id="maker" hidden aria-label="Make a person">
+  <button class="x" id="mkX" aria-label="Close"></button><h2 id="mkH">Make somebody</h2>
+  <canvas id="mkView" aria-label="Your person. Drag to turn them round."></canvas>
+  <div id="mkTabs" role="tablist"></div><div id="mkBody"></div>
+  <div id="mkFoot"><button class="b" id="mkMix">Shuffle</button><button class="b" id="mkDel" hidden>Remove</button><button class="b pri" id="mkGo"></button></div>
+</section>
+
+<section id="panel" hidden aria-label="Places, time and weather">
   <button class="x" id="panelX" aria-label="Close"></button>
   <h2>Go to</h2><div class="chips" id="places"></div>
   <h2>Time <output id="tOut"></output></h2>
   <div class="row"><input id="time" type="range" min="0" max="1439" step="1" aria-label="Time of day"><button class="b" id="now">Now</button></div>
   <h2>Weather</h2><div class="chips" id="weather"></div>
   <h2>Season</h2><div class="chips" id="season"></div>
-  <h2>Tweaks for this look</h2>
+  <h2>Picture</h2>
   <label id="tiltL">Miniature blur <input id="tiltR" type="range" min="0" max="2" step="0.1" value="1"></label>
   <label>Mountain height <input id="ex" type="range" min="0.5" max="2" step="0.1" value="1"></label>
   <label>People size <input id="folk" type="range" min="0.5" max="2.5" step="0.1" value="1"></label>
   <label>Trees <input id="trees" type="range" min="0" max="1.8" step="0.2" value="1"></label>
   <label>Snow on the ground <input id="snow" type="range" min="0" max="2" step="0.1" value="1"></label>
   <h2>Summon (only you will see it)</h2><div class="chips" id="summon"></div>
-  <div class="row"><button class="b" id="labelsB" aria-pressed="true">Place names</button><button class="b" id="sound" aria-pressed="false">Sound</button></div>
+  <div class="row"><button class="b" id="labelsB" aria-pressed="true">Place names</button><button class="b" id="sound" aria-pressed="false">Sound</button><button class="b" id="older">Older looks</button></div>
   <p class="fine" id="crowd" hidden></p>
   <p class="fine" id="src"></p>
 </section>
@@ -60,6 +69,9 @@
 
 <footer>
   <button id="gossip" aria-label="Go and see"></button>
+  <div id="legend" hidden></div>
+  <div id="tools" hidden role="group" aria-label="Things you can do"></div>
+  <nav id="bar" aria-label="Main"></nav>
   <div id="dock">
     <button class="ic" id="prev" aria-label="Previous look"></button>
     <button id="lookName"><b id="lName"></b><span id="lBlurb"></span></button>
@@ -67,20 +79,22 @@
     <button class="ic" id="love" aria-label="Love this look" aria-pressed="false"></button>
     <button class="ic" id="shake" aria-label="Shake the globe" hidden></button>
     <button class="ic" id="cmp" aria-label="Compare two looks" aria-pressed="false"></button>
-    <button class="b" id="all">All looks</button>
+    <button class="b" id="all">All looks</button><button class="b" id="back">Back to Tiny Hood</button>
   </div>
 </footer>
 
-<section id="sheet" hidden aria-label="All looks">
-  <div id="sheetTop"><h2>Same mountain, same moment</h2><p id="sheetSay">Tap one to step inside. Hearts are saved on this device.</p><div class="row"><button class="b" id="copy">Copy my picks</button><button class="b" id="sheetX">Back to the mountain</button></div></div>
+<section id="sheet" hidden aria-label="Older looks">
+  <div id="sheetTop"><h2>Older looks</h2><p id="sheetSay">Earlier experiments, on the unfolded map. Hearts are saved on this device.</p><div class="row"><button class="b" id="copy">Copy my picks</button><button class="b" id="sheetX">Back to the mountain</button></div></div>
   <div id="grid"></div>
 </section>
 <p id="fail" hidden>This prototype needs WebGL 2, which this browser didn’t provide.</p>
 
 <script src="vendor/three.min.js"></script>
 <script src="data.js"></script>
+<script src="fold.js"></script>
 <script src="sim.js"></script>
 <script src="world.js"></script>
+<script src="person.js"></script>
 <script src="looks.js"></script>
 <script src="vista.js"></script>
 <script src="crowd.js"></script>
@@ -90,9 +104,13 @@
 <script src="trailmap.js"></script>
 <script src="chatter.js"></script>
 <script src="inside.js"></script>
+<script src="landmarks.js"></script>
 <script src="saga.js"></script>
+<script src="mine.js"></script>
+<script src="fx.js"></script>
+<script src="talk.js"></script>
 <script src="tale.js"></script>
-<script src="walkabout.js"></script>
+<script src="maker.js"></script>
 <script src="village.js"></script>
 <script src="scale.js"></script>
 <script src="hollow.js"></script>

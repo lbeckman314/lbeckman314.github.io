@@ -18,8 +18,8 @@
   for (const l of S.LIFTS) trace([l.a, l.b], (i, j) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) clear[at(i + a, j + b)] = 1; });
   for (const s of D.streams) trace(s, (i, j) => { river[at(i, j)] = 1; });
   for (const k in S.P) { const p = S.P[k]; if (k !== 'river') for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) if (a * a + b * b < 11) clear[at(Math.floor(p.x) + a, Math.floor(p.z) + b)] = 1; }
-  for (let a = 43; a < 53; a++) for (let b = 145; b < 156; b++) clear[at(a, b)] = 1; // open views across Trillium Lake
-  for (let a = 23; a < 41; a++) for (let b = 109; b < 116; b++) if (rnd(a, b, 7) < 0.8) clear[at(a, b)] = 1;
+  if (MAP.old) for (let a = 43; a < 53; a++) for (let b = 145; b < 156; b++) clear[at(a, b)] = 1; // open views across Trillium Lake
+  if (MAP.old) for (let a = 23; a < 41; a++) for (let b = 109; b < 116; b++) if (rnd(a, b, 7) < 0.8) clear[at(a, b)] = 1;
   const SNOWLINE = { winter: 1640, spring: 1520, summer: 2520, autumn: 2050 };
   function covers(season, line) {
     const out = new Uint8Array(N * N), cold = season === 'winter' || season === 'spring';
@@ -387,11 +387,11 @@
         const p = S.people[i]; let hide = s.inside || s.mode === 'drive' || !this.mask(s.x, s.z), x = s.x, z = s.z, gy = this.ground(x, z), rx = 0, rz = 0, bob = 0;
         if (s.mode === 'lift') { gy = this.wireY(this.wires[S.LIFTS.indexOf(s.lift)], s.f) - (U < 1 ? 0.94 * zs : 0.62 + 0.32 * zs); rx = 0; }
         else if (s.mode === 'walk') bob = Math.abs(Math.sin(sec * 7 + i)) * 0.09; else if (s.mode === 'ski') { rz = s.lean * 0.32; rx = 0.18; } else if (s.mode === 'sit') bob = -0.14; else if (s.mode === 'skate') rz = Math.sin(sec * 3 + i) * 0.18; else bob = Math.max(0, Math.sin(sec * 2.2 + i * 2)) * 0.03;
-        const o = this.ys[i]; let y = Number.isNaN(o) || Math.abs(o - gy) > 5 || L.fps ? gy : o + (gy - o) * 0.3; this.ys[i] = y; if (f.held === i) { y += (1.6 + Math.sin(sec * 5) * 0.1) * zs; rz = Math.sin(sec * 9) * 0.3; }
-        y += bob * zs + s.up; const k = hide ? 0 : zs * p.h, ry = s.dir + (tick - 0.5) * (L.fps ? 0.25 : 0); this.pos[i] = hide ? null : [x, y, z];
+        const o = this.ys[i]; let y = !(o === o) || Math.abs(o - gy) > 5 || L.fps ? gy : o + (gy - o) * 0.3; this.ys[i] = y; if (f.held === i) { y += (1.6 + Math.sin(sec * 5) * 0.1) * zs; rz = Math.sin(sec * 9) * 0.3; }
+        y += bob * zs + s.up; const k = hide || L.snug || p.none ? 0 : zs * p.h, ry = s.dir + (tick - 0.5) * (L.fps ? 0.25 : 0); this.pos[i] = hide ? null : [x, y, z];
         for (const q of ['legs', 'body', 'head', 'hat']) if (d[q]) this.set(d[q], i, x, y, z, ry, k, rx, rz);
         const on = s.mode === 'ski' || s.mode === 'lift' || (s.act === 'ski' && s.mode === 'stand'); this.set(d.skis, i, x, y, z, ry, on && !p.board ? k : 0, rx, rz); this.set(d.board, i, x, y, z, ry + (s.mode === 'ski' ? 0.5 : 0), on && p.board ? k : 0, rx, rz);
-        if (s.mode === 'drive' && cars < 60 && this.mask(x, z)) { this.set(d.car, cars++, x, y, z, s.dir, zs * 0.9); glow(x + Math.sin(s.dir) * 1.1 * zs, y + 0.3 * zs, z + Math.cos(s.dir) * 1.1 * zs, 2.6 * zs * e.night); this.pos[i] = [x, y, z]; }
+        if (s.mode === 'drive' && i < 240 && cars < 60 && this.mask(x, z)) { this.set(d.car, cars++, x, y, z, s.dir, zs * 0.9); glow(x + Math.sin(s.dir) * 1.1 * zs, y + 0.3 * zs, z + Math.cos(s.dir) * 1.1 * zs, 2.6 * zs * e.night); this.pos[i] = [x, y, z]; }
         if (p.dog && dogs < 40 && !hide && s.mode !== 'lift') { const a = s.dir + 2.4, r = 0.55 * zs, dx = x + Math.sin(a) * r, dz = z + Math.cos(a) * r; this.set(d.dog, dogs++, dx, this.ground(dx, dz) + Math.abs(Math.sin(sec * 9 + i)) * 0.08 * Math.min(1, zs), dz, s.dir + Math.sin(sec + i) * 0.4, zs * 0.95); }
         if (s.heart && hearts < 60 && s.mode === 'stand' && i % 2 === (f.people[s.seg.other] ? (i < s.seg.other ? i % 2 : 2) : 0)) { const q = (sec * 0.5 + i * 0.37) % 1; this.set(d.heart, hearts++, x + 0.3 * Math.min(1, zs), y + zs * (1.15 + q * 0.8), z, f.az, zs * (0.5 + Math.sin(q * PI) * 0.7)); }
         if (s.climb && !hide) glow(x, y + 0.9 * zs, z, 2.2 * zs * e.night); if (s.act === 'fire' && !hide && fires < 2) { /* fires are placed below */ }
