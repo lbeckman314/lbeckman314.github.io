@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), http = require('http'), fs = require
 const root = path.join(__dirname, '..'), ty = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
 const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]), (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': ty[q.url.split('.').pop()] || 'text/html' }); r.end(b); }));
 srv.listen(0, async () => {
-  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), p = await c.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(25000);
+  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), p = await c.newPage(), errs = []; p.on('console', (m) => m.type() === 'error' && /shader|GL_|WebGL/i.test(m.text()) && errs.push(m.text().slice(0, 300))); p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(25000);
   try {
     await p.route(/open-meteo|weather\.gov|googleapis/, (r) => r.abort()); await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction('window.__hood && __hood.st.worlds[0] && __hood.st.worlds[0].crowd');
     const cdp = await c.newCDPSession(p), T0 = Date.now() / 1000; let clock = 0; const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: T0 + (clock += 0.016), touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });

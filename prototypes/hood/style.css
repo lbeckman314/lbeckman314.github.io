@@ -102,3 +102,22 @@ body:has(#tale:not([hidden])) header, body:has(#panel:not([hidden])) header, .ma
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 #ab { position: fixed; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 78px); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--paper); border-radius: 18px; box-shadow: var(--lift); } #ab[hidden] { display: none; } #ab button { min-height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 800; white-space: nowrap; } #ab button[aria-pressed=true] { background: var(--ink); color: var(--paper); } #ab .x { position: relative; right: auto; top: auto; margin: 0; float: none; flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
+
+/* the way in: a solid bank of cloud, which opens from the middle once there is a mountain to see */
+.up { fill: var(--up); } .un { fill: var(--un); }
+#veil { --up: #f7f9fd; --un: #cdd6e8; --dm: #edf1f9; position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; background: #dfe6f2; transition: background-color .5s .15s; }
+#veil.night { --up: #bfc5e3; --un: #8a90bd; --dm: #b1b8da; background: #9ba2cb; }
+#veil .dim { --up: var(--dm); }
+#veil i { position: absolute; display: block; width: max(46vw, 64vh); margin: calc(max(46vw, 64vh) * -.24) 0 0 calc(max(46vw, 64vh) * -.5); animation: drift calc(7s + var(--n) * .9s) ease-in-out infinite alternate; }
+#veil i svg { display: block; width: 100%; height: auto; overflow: visible; transition: transform 2.1s cubic-bezier(.55, 0, .5, 1) var(--t), opacity .8s 1.6s; }
+#hello { position: fixed; inset: 0; z-index: 61; display: grid; place-content: center; gap: 6px; text-align: center; pointer-events: none; color: #1d3340; transition: opacity .7s, transform .9s; }
+#hello b { font-size: 44px; line-height: 1.1; font-weight: 800; }
+#hello span { font-size: 17px; }
+#hello button { pointer-events: auto; justify-self: center; margin-top: 10px; }
+.veiled header, .veiled footer, .veiled #mini { opacity: 0; }
+header, footer, #mini { transition: opacity .8s .9s; }
+.lift #veil { background-color: transparent; }
+.lift #veil i svg { transform: translate(var(--x), var(--y)) scale(1.35); opacity: 0; }
+.lift #hello { opacity: 0; transform: translateY(-14px); }
+@keyframes drift { from { transform: translateX(-2.5%); } to { transform: translateX(2.5%); } }
+@media (prefers-reduced-motion: reduce) { #veil i { animation: none; } #veil { transition: opacity .6s; } .lift #veil { opacity: 0; background-color: #dfe6f2; } #veil i svg, .lift #veil i svg { transform: none; transition: none; opacity: 1; } }

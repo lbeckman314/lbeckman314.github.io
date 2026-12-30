@@ -4,7 +4,7 @@ const { chromium, devices } = require('playwright'), http = require('http'), fs 
 const root = path.join(__dirname, '..'), [out, kind] = process.argv.slice(2), ty = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg' };
 const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]), (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': ty[q.url.split('.').pop()] || 'text/html' }); r.end(b); }));
 srv.listen(0, async () => {
-  fs.mkdirSync(out, { recursive: true }); const b = await chromium.launch(), phone = kind === 'phone', c = await b.newContext(phone ? { ...devices['iPhone 13'], deviceScaleFactor: 1 } : { viewport: { width: 1100, height: 700 } }), p = await c.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  fs.mkdirSync(out, { recursive: true }); const b = await chromium.launch(), phone = kind === 'phone', c = await b.newContext(phone ? { ...devices['iPhone 13'], deviceScaleFactor: 1 } : { viewport: { width: 1100, height: 700 } }), p = await c.newPage(), errs = []; p.on('console', (m) => m.type() === 'error' && /shader|GL_|WebGL/i.test(m.text()) && errs.push(m.text().slice(0, 300))); p.on('pageerror', (e) => errs.push(e.message));
   const snap = (n) => p.screenshot({ path: `${out}/${kind}-${n}.jpg`, type: 'jpeg', quality: 80, timeout: 20000 }), tool = (k) => p.evaluate((q) => document.querySelector(`#tools [data-k=${q}]`).click(), k);
   try {
     await p.goto(`http://localhost:${srv.address().port}/#storybook`); await p.waitForFunction(() => window.__hood && __hood.states.length, null, { timeout: 20000 }); await p.evaluate(() => { __hood.st.wx = 'clear'; __hood.clockTo(700); }); await p.waitForTimeout(1500); await snap('1home');
