@@ -41,15 +41,21 @@
   // ---- little geometry builder ----
   const PRIM = {
     box: new T.BoxGeometry(1, 1, 1), cone: new T.ConeGeometry(0.5, 1, 6), cone4: new T.ConeGeometry(0.5, 1, 4), spike: new T.ConeGeometry(0.5, 1, 6, 1, true), spike4: new T.ConeGeometry(0.5, 1, 4, 1, true), cyl: new T.CylinderGeometry(0.5, 0.5, 1, 8), ball: new T.IcosahedronGeometry(0.5, 1), orb: new T.SphereGeometry(0.5, 14, 10),
+    coin: new T.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2).translate(0, 0.5, 0), mound: new T.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), disc: new T.CylinderGeometry(0.5, 0.5, 1, 14), cyl6: new T.CylinderGeometry(0.5, 0.5, 1, 6), gem: new T.IcosahedronGeometry(0.5, 0), oct: new T.OctahedronGeometry(0.5, 0),
+    arch: (() => { const s = new T.Shape(); s.absarc(0, 0, 0.5, 0, Math.PI); s.lineTo(0.5, 0); const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 7 }); g.scale(1, 2, 1); g.translate(0, 0, -0.5); return g; })(), // a half-round, one wide and one tall
     roof: (() => { const s = new T.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; })(),
     meeple: (() => { const s = new T.Shape(); [[-0.42, 0], [-0.1, 0], [0, 0.2], [0.1, 0], [0.42, 0], [0.24, 0.42], [0.5, 0.56], [0.44, 0.7], [0.16, 0.72], [0.19, 0.9], [0.1, 1], [-0.1, 1], [-0.19, 0.9], [-0.16, 0.72], [-0.44, 0.7], [-0.5, 0.56], [-0.24, 0.42]].forEach((p, i) => (i ? s.lineTo(...p) : s.moveTo(...p))); const g = new T.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false }); g.translate(0, 0, -0.15); return g; })()
   };
   for (const k in PRIM) if (PRIM[k].index) PRIM[k] = PRIM[k].toNonIndexed();
+  const BM = new T.Matrix4(), BN = new T.Matrix3(), BP = new T.Vector3(), BS = new T.Vector3(), BQ = new T.Quaternion(), BE = new T.Euler(), BC = new T.Color();
   class Build {
     constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
-    add(prim, w, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0) {
-      const g = PRIM[prim], m = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), new T.Vector3(w, h, d)), nm = new T.Matrix3().getNormalMatrix(m), v = new T.Vector3(), a = g.attributes, cc = col(c);
-      for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z); this.c.push(cc.r, cc.g, cc.b); this.u.push(a.uv ? a.uv.getX(i) : 0, a.uv ? a.uv.getY(i) : 0); }
+    add(prim, w, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0) { // called tens of thousands of times per world, so no allocation
+      const g = PRIM[prim], A = g.attributes, m = BM.compose(BP.set(x, y, z), BQ.setFromEuler(BE.set(rx, ry, rz, 'YXZ')), BS.set(w, h, d)).elements, k = BN.getNormalMatrix(BM).elements, P = A.position.array, N = A.normal.array, U = A.uv && A.uv.array, { p, n, c: C, u } = this, { r, g: G, b } = c && c.isColor ? c : BC.set(c === undefined ? '#ffffff' : c); // no colour means white
+      for (let i = 0, q = 0; i < P.length; i += 3, q += 2) {
+        const X = P[i], Y = P[i + 1], Z = P[i + 2], I = N[i], J = N[i + 1], K = N[i + 2], e = k[0] * I + k[3] * J + k[6] * K, f = k[1] * I + k[4] * J + k[7] * K, o = k[2] * I + k[5] * J + k[8] * K, l = Math.sqrt(e * e + f * f + o * o) || 1;
+        p.push(m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], m[2] * X + m[6] * Y + m[10] * Z + m[14]); n.push(e / l, f / l, o / l); C.push(r, G, b); u.push(U ? U[q] : 0, U ? U[q + 1] : 0);
+      }
       return this;
     }
     quad(a, b, c, d, n, cs, uv) { for (const i of [0, 1, 2, 0, 2, 3]) { this.p.push(...[a, b, c, d][i]); this.n.push(...n); const k = cs.length ? cs[i] : cs; this.c.push(k.r, k.g, k.b); this.u.push(...uv[i]); } }

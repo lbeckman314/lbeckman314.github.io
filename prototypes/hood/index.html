@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tiny Hood</title>
-<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Zoom into a true-scale model railway version with real buildings, full car parks and a crowd of thousands, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
+<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Zoom into a true-scale model railway version with real buildings, steam trains, full car parks and a crowd of thousands, wander a cosy painted version with round-door hill homes and lanterns, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -44,7 +44,7 @@
   <p class="fine" id="src"></p>
 </section>
 
-<div id="mini" hidden><canvas id="miniC" tabindex="0" role="img" aria-label="Map of the whole mountain, north at the top. Drag or use the arrow keys to move the view."></canvas><button id="miniB" aria-label="Hide the map" aria-expanded="true"></button></div>
+<div id="mini" hidden><canvas id="miniC" tabindex="0" role="img" aria-label="Map of the whole mountain, north at the top. Drag or use the arrow keys to move the view."></canvas><button id="miniW" aria-label="Unfold the big map" aria-pressed="false"></button><button id="miniB" aria-label="Hide the map" aria-expanded="true"></button></div>
 
 <footer>
   <button id="gossip" aria-label="Go and see"></button>
@@ -72,7 +72,12 @@
 <script src="looks.js"></script>
 <script src="vista.js"></script>
 <script src="crowd.js"></script>
+<script src="rail.js"></script>
+<script src="homes.js"></script>
+<script src="railway.js"></script>
+<script src="trailmap.js"></script>
 <script src="scale.js"></script>
+<script src="hollow.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

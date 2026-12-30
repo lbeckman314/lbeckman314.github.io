@@ -1,6 +1,6 @@
 # Tiny Hood
 
-A throwaway prototype: Mt. Hood as a tiny living world, drawn 26 different ways.
+A throwaway prototype: Mt. Hood as a tiny living world, drawn 27 different ways.
 
     python3 -m http.server -d prototypes/hood   # then open http://localhost:8000
 
@@ -15,19 +15,23 @@ Not linked from, or built into, the Astro site.
 | `scale.js` | The true-scale look: real footprints, car parks, lift towers, streets, and the crowd renderer |
 | `crowd.js` | Everyone who isn't a named resident: a head count from published figures |
 | `town.js` | Baked buildings, car parks, lifts, streets and ski runs (107 KB) |
+| `hollow.js` | The painted, cosy true-scale look: palette, brushwork filter, party field and leaning light |
+| `homes.js` | What a real footprint becomes: alpine cabins and lodges, or turf homes with round doors |
+| `railway.js`, `rail.js` | The invented railway: track, bridges, tunnels, stations and four trains, on a baked 27.8 km route |
+| `trailmap.js` | The hand-drawn minimap |
 | `vista.js` | Two more 10 m looks: perspective camera, streamed terrain and forest, horizon |
 | `detail.js` | Baked 10 m terrain and land cover (1.7 MB), fetched only when a 10 m look opens |
 | `app.js` | Camera, tools, panels, compare wipe |
 
-Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks, `test_crowd.cjs` checks the head count, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs` checks the head count, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
 
 ## Getting about, and staying quick
 
-The three detailed looks stop zooming out at a neighbourhood-sized view and show a minimap instead: tap or drag it, or focus it and use the arrow keys. Red specks are people. The toy looks still show the whole slab.
+The four detailed looks open close in, zoom out to the whole mountain, and have a trail map you can tap, drag, unfold or fold away. Red specks are people, green dots are trains.
 
 - Forest near the camera is split into 300 m blocks, each drawn at its own level of detail and skipped when off screen. Buildings, streets and lifts are cut into 700 m squares the same way.
-- People and parked cars are only drawn near the view, with simpler shapes until you zoom right in.
-- Around Government Camp this took a frame from about 7 million triangles to 2.5 million (shadows included).
+- People and parked cars are only drawn near the view, with simpler shapes until you zoom right in. Far out, a person is one box and casts no shadow.
+- The heaviest view, around Government Camp, is about 2.7 million triangles (shadows included); the whole mountain is about 1.4 million.
 - Shade under trees and around houses is baked into the ground, so it costs nothing per frame.
 
 ## How many people?
@@ -46,9 +50,11 @@ The true-scale look puts one party on each mapped parking stall (2.3 people a ca
 
 Known shortcuts:
 
+- The Mt. Hood loop railway, its stations and timetable are made up. So are house colours, porches, doors and signs; only footprints and floor counts are real.
+- Everything in Round-door Hollow beyond the footprints, roads and terrain is made up, including the light at Trillium Lake.
 - Visitors don't see each other yet. Snowmen and campfires are saved per browser.
 - Lift and ski speeds are toy speeds. Schedules, sunlight and the summit climb run at real pace.
-- Height is exaggerated and curved so the summit stands out, and Timberline Lodge is nudged 350 m east to fit. The true-scale look does neither.
+- Height is exaggerated and curved so the summit stands out, and Timberline Lodge is nudged 350 m east to fit. The true-scale looks do neither.
 - At true scale, building heights are estimated from floor counts or footprint size. Zoomed out, people are drawn larger than life so you can still see them.
 - True scale adds winter snow at ski bases, runs and sno-parks, wherever the snow line is.
 - Terrain beyond the map is 800 m data, so it looks soft up close.

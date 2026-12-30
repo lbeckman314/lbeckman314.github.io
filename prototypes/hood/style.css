@@ -83,6 +83,7 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
 #mini { position: fixed; left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--paper); border-radius: 14px; padding: 5px; }
 #miniC { display: block; width: 188px; height: 188px; border-radius: 10px; cursor: crosshair; touch-action: none; }
 #miniB { position: absolute; right: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: center; } #miniB svg { width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--paper); }
+#miniW { position: absolute; left: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: center; } #miniW svg { width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--paper); }
 #mini.shut #miniC { display: none; } #mini.shut { width: 54px; height: 54px; } #mini.shut #miniB { inset: 5px; }
 @media (max-width: 1240px) { #mini { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); } #miniC { width: 148px; height: 148px; } }
 @media (max-width: 640px) {
@@ -91,3 +92,4 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
   #gossip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-height: 560px) { #mini:not(.shut) #miniC { width: 104px; height: 104px; } }
+#mini.wide { left: 50% !important; top: 50%; bottom: auto !important; transform: translate(-50%, -50%); z-index: 6; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .35); } #mini.wide #miniC { width: min(92vw, 88vh, 900px) !important; height: min(92vw, 88vh, 900px) !important; }
