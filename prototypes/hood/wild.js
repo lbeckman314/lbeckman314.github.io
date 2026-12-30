@@ -110,5 +110,5 @@
   }
   /** a line for the news ticker now and then */
   const news = (t, season) => { const s = Math.floor(t / 6e5), o = []; for (let i = 0; i < 2; i++) { const j = S.h32(s, i, 640) % HERDS.length, h = HERDS[j], l = NEWS[h[0]]; if (l && (!h[6] || h[6].includes(season))) o.push({ s: h[5][0].toUpperCase() + h[5].slice(1) + ' ' + l[S.h32(s, i, 641) % l.length].replace(/^(are|have)/, (m) => (h[1] === 1 ? (m === 'are' ? 'is' : 'has') : m)), wild: j }); } return o; };
-  window.WILD = { Wild, KINDS, HERDS, FACT, news };
+  window.WILD = { Wild, Body, KINDS, HERDS, FACT, news };
 })();
