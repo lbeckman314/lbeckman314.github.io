@@ -11,7 +11,7 @@ srv.listen(0, async () => {
       const r = await p.evaluate(() => {
         const H = __hood, w = H.st.worlds[0], t = H.clockTo(1170) || Date.now(), bad = [], n = { all: 0, people: 0, empty: 0, made: 0, acts: {} };
         w.town.forEach((b, i) => { if (!b.W.length || !INSIDE.enter(b)) return; n.all++; if (b.made) n.made++; w.rooms && w.rooms.clear(); const P = INSIDE.plan(w, i, t), a = JSON.stringify([P.people, P.items]); w.rooms.clear(); if (JSON.stringify([INSIDE.plan(w, i, t).people, INSIDE.plan(w, i, t).items]) !== a) bad.push('differs ' + i); if (/null|NaN/.test(JSON.stringify([P.people.map((q) => [q.x, q.z, q.dir, q.gear, q.up, q.seed]), P.items.map((q) => q.slice(2, 8)), P.floor]))) bad.push('NaN ' + i); if (!P.items.length) n.empty++; for (const q of P.people) { n.people++; n.acts[q.st] = (n.acts[q.st] || 0) + 1; if (!b.W.some((e) => INSIDE.inRect(e, q.x, q.z, 0.012))) bad.push('outdoors ' + i + ' ' + q.st); } });
-        for (const b of w.town.filter((b) => b.made)) for (const o of w.town) if (o !== b && !o.made) for (const e of o.w) if (INSIDE.inRect(e, b.x, b.z, 0.02)) bad.push('infill on top of ' + (o.n || 'a house'));
+        if (n.made) bad.push("invented buildings"); for (const b of w.town.filter((b) => b.made)) for (const o of w.town) if (o !== b && !o.made) for (const e of o.w) if (INSIDE.inRect(e, b.x, b.z, 0.02)) bad.push('infill on top of ' + (o.n || 'a house'));
         return { n, bad: [...new Set(bad)] };
       }); console.log(JSON.stringify(r.n)); assert(!r.bad.length, r.bad.length + ' bad: ' + r.bad.slice(0, 6).join('; ')); assert(r.n.empty < r.n.all * 0.02, r.n.empty + ' bare rooms'); for (const k of ['pool', 'dance', 'dinner', 'bar', 'drinks']) assert(r.n.acts[k] > 5, 'hardly any ' + k);
     } else {

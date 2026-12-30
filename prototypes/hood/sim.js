@@ -259,7 +259,7 @@
     const b = people[i].board ? 'snowboarding' : 'skiing';
     return {
       sleep: 'asleep at ' + pn(g.where), eat: 'eating at ' + pn(g.where), work: 'working at ' + pn(g.where), film: 'at the pictures',
-      ski: s.mode === 'lift' ? 'riding ' + (s.lift && s.lift.n) : b + ' off ' + (s.lift && s.lift.n) + (g.night ? ' under the lights' : ''),
+      ski: s.mode === 'lift' ? 'riding ' + (s.lift && s.lift.n) : b + ' off ' + (s.lift || LIFTS[g.lift] || {}).n + (g.night ? ' under the lights' : ''),
       hike: 'on ' + ((s.trail && s.trail.n) || 'an unnamed trail'), climb: s.topped ? 'standing on the summit' : 'climbing the south side',
       skate: 'skating on Trillium Lake', paddle: 'paddling on Trillium Lake', hoops: 'playing pickup basketball', fire: 'at a campfire', date: g.note
     }[g.act];
@@ -321,5 +321,5 @@
     return { temp: src.temp[i], precip: src.precip[i], snow: src.snow[i], cloud: src.cloud[i] / 100, wind: src.wind[i], dir: src.dir[i], code: src.code[i] };
   }
 
-  root.SIM = { get real() { return real; }, set real(v) { real = !!v; }, TRUE, CLIMB, N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
+  root.SIM = { get real() { return real; }, set real(v) { real = !!v; }, TRUE, CLIMB, N, P, SPOTS, LIFTS, TRAILS, CRYPTIDS, TRAITS, dayPlan: plan, people, clock, sun, seasonOf, where, doing, thought, romance, cryptid, nextSighting, gossip, weather, rnd, h32, pick, place, route, along };
 })(typeof window === 'undefined' ? globalThis : window);

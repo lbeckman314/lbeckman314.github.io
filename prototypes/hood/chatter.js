@@ -129,8 +129,8 @@
   };
   const LINE = 3.6;
   /** what this little group is saying now: [member index, text], or null while they think */
-  function line(kind, seed, size, sec) {
-    const b = T[kind] || T.street, q = sec / LINE + (seed % 997) * 0.37; let e = Math.floor(q / 4), i = Math.floor(q) - e * 4; const c = b[h32(seed, e, 501) % b.length]; if (i >= c.length) return null; return [i % Math.max(1, size), c[i]];
+  function line(kind, seed, size, sec, past) {
+    const b = T[kind] || T.street, q = sec / LINE + (seed % 997) * 0.37; let e = Math.floor(q / 4), i = Math.floor(q) - e * 4; let c = b[h32(seed, e, 501) % b.length], two = null; if (past && h32(seed, e, 502) % 5 < 3) { const p = past(e); if (p) [two, c] = p; } if (i >= c.length) return null; return [two ? two[i % 2] : i % Math.max(1, size), c[i]];
   }
   window.CHATTER = { line, T };
 })();

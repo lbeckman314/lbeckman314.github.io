@@ -13,9 +13,12 @@ Not linked from, or built into, the Astro site.
 | `world.js` | Renderer: swappable terrain, trees, people and a post-processing shader |
 | `looks.js` | 23 of the looks. Add an entry here to add a look |
 | `scale.js` | The main look, Cosy train set: real footprints, car parks, lift towers, streets, the crowd renderer, and lifting roofs off |
-| `village.js` | Makes it snug: plumper houses, infill cabins, lamps, string lights, stalls, fires and gardens |
+| `village.js` | Makes it snug: plumper houses, lamps, string lights, stalls, fires and gardens |
 | `inside.js` | Floor plans, furniture and people for every building you can enter |
 | `chatter.js` | What people say to each other |
+| `saga.js` | Who knows whom and what happened: the shared history, and where the yetis, Bigfoots and aliens are |
+| `tale.js` | The who's who panel, comparing two people, and talking to someone |
+| `walkabout.js` | First person: walk, bike, drive or fly a saucer |
 | `crowd.js` | Everyone who isn't a named resident: a head count from published figures, and where they gather |
 | `town.js` | Baked buildings, car parks, lifts, streets and ski runs (107 KB) |
 | `hollow.js` | The painted, cosy true-scale look: palette, brushwork filter, party field and leaning light |
@@ -26,17 +29,30 @@ Not linked from, or built into, the Astro site.
 | `detail.js` | Baked 10 m terrain and land cover (1.7 MB), fetched only when a 10 m look opens |
 | `app.js` | Camera, tools, panels, compare wipe |
 
-Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs` checks the head count, `test_inside.cjs OUT desktop|phone|plans` goes indoors and checks every floor plan, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs` checks the head count, `test_saga.cjs past|desktop|phone` checks the histories, talking and walking, `test_zoom.cjs [FROM TO]` looks for anything that pops, `test_inside.cjs OUT desktop|phone|plans` goes indoors and checks every floor plan, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+
+## Everybody has a past
+
+Nothing is stored. `saga.js` replays every day since October 1st 2026 from fixed rules, so everyone who visits reads the same history. About 720 people take part: the 240 residents, 200 parties from Government Camp and nine creatures. Two people only make history if the simulation really had them in the same pub, chairlift, queue or fireside that hour. What happens next depends on what came before: loans get returned, rows get apologised for, pool scores add up, and old jokes come back in speech bubbles.
+
+- The last 100 events are kept for each person, and the last 12 for each pair. Scores, debts, grudges and shared memories carry on beyond that.
+- By December 30th that was about 154,000 events. Replaying them takes one to two seconds, spread over the first frames after loading. It grows by roughly 13 ms for each day that passes, so the start date will need moving in a year or so.
+- Day visitors to the ski areas have no history. What you say or throw is saved in your own browser and added to that person's story only for you.
+- It is rules and sentence templates, not a language model.
 
 ## Going inside
 
-Tap a building for its card, or zoom right in and the roof lifts off. Each floor plan is worked out from the building's number, its kind and the hour, so everybody watching sees the same game of pool. Rooms are only built while you are looking at them.
+Tap a building for its card, or zoom right in and the roof dissolves. Each floor plan is worked out from the building's number, its kind and the hour, so everybody watching sees the same game of pool. Rooms are only built while you are looking at them.
 
 What is real and what isn't, in this look:
 
 - Real: where mapped buildings stand, their outline shape, and the names of named places.
-- Stretched: people and houses are bigger than life. People are drawn 1.3 times normal size, and buildings grow by up to 1.75 times until they nearly touch a neighbour or a street. The other true-scale looks are not stretched.
-- Invented: 191 infill cabins in Government Camp (their cards say so), every interior, stall, fire and conversation, all the people, and the names of unnamed cabins. How busy a business looks is a guess, not its opening hours.
+- Stretched: people and houses are bigger than life. People are drawn 1.43 times normal size, trees about a quarter smaller than before, and small buildings grow by up to 2.4 times (big ones 1.2 to 1.45) until they nearly touch a neighbour or a street. The other true-scale looks are not stretched.
+- Invented: every interior, stall, fire and conversation, all the people, and the names of unnamed cabins. How busy a business looks is a guess, not its opening hours.
+
+## On foot
+
+The boot button drops you to the ground: WASD or an on-screen pad, drag to look, 1 to 4 to change transport. Walls are solid; furniture, trees and people are not. You can go into any building and talk to anyone near you, by choosing from a few questions.
 
 ## Getting about, and staying quick
 
@@ -44,7 +60,8 @@ The four detailed looks open close in, zoom out to the whole mountain, and have 
 
 - Forest near the camera is split into 300 m blocks, each drawn at its own level of detail and skipped when off screen. Buildings, streets and lifts are cut into 700 m squares the same way.
 - People and parked cars are only drawn near the view, with simpler shapes until you zoom right in. Far out, a person is one box and casts no shadow.
-- The heaviest view, around Government Camp, was about 2.7 million triangles (shadows included) before the village filled up. Software-rendered frames there are now 40 to 50% slower than before, and about 20% slower for the whole mountain. Nobody has timed it on a real phone yet.
+- The cosy look's ground is flat triangles 40 or 80 m across, and each tile keeps one mesh at every zoom. Trees grow and thin out by distance in the shader, and window frames dissolve with distance, so nothing swaps in view. `test_zoom.cjs` steps through the whole zoom and fails if any step changes far more than its neighbours; the version before this one fails it.
+- Against that version, software-rendered: the world builds about a third faster, town views draw about 14% faster, Timberline Lodge about the same, and the whole mountain about 8% slower. First person is slower than looking down. Nobody has timed any of it on a real phone yet.
 - Shade under trees and around houses is baked into the ground, so it costs nothing per frame.
 
 ## How many people?

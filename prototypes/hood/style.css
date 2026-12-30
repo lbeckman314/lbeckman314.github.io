@@ -22,7 +22,7 @@ header h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 700; color: var(--in
 @media (hover: hover) { #tools button:hover::after { opacity: 1; } }
 #tools button.say::after { opacity: 1; }
 
-#turn { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(318px + env(safe-area-inset-top, 0px)); background: var(--paper); border-radius: 14px; padding: 5px; display: grid; gap: 4px; }
+#turn { position: fixed; right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(414px + env(safe-area-inset-top, 0px)); background: var(--paper); border-radius: 14px; padding: 5px; display: grid; gap: 4px; }
 #turn button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; } #turn button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 
 footer { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 0 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
@@ -97,3 +97,27 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
 @media (max-width: 699px) { #card.in { bottom: 128px; padding: 12px 14px; } #card.in p { margin: 2px 0 6px; font-size: 14px; } #card.in #cJob, #card.in #cSay, #card.in #cPartner { display: none; } #labels i { font-size: 12.5px; max-width: 150px; padding: 5px 9px; } }
 @media (max-height: 780px) { #card:not([hidden]) ~ #mini { display: none; } }
 #mini.wide { left: 50% !important; top: 50%; bottom: auto !important; transform: translate(-50%, -50%); z-index: 6; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .35); } #mini.wide #miniC { width: min(92vw, 88vh, 900px) !important; height: min(92vw, 88vh, 900px) !important; }
+
+/* stories */
+#tale { position: fixed; left: 14px; top: 14px; bottom: 14px; width: min(370px, calc(100vw - 28px)); background: var(--paper); border-radius: 16px; padding: 16px 18px 0; z-index: 5; display: flex; flex-direction: column; }
+#tale h2 { font-size: 24px; padding-right: 40px; } #tale > .row { margin: 12px 0 10px; flex-wrap: nowrap; } #taleFind { min-height: 44px; border: 2px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: 10px; background: transparent; padding: 0 12px; font-weight: 400; font-size: 16px; }
+#taleBody { overflow: auto; flex: 1; overscroll-behavior: contain; padding-bottom: 18px; } #tale p { font-weight: 400; margin: 6px 0 10px; } #tale .lead { font-weight: 700; font-size: 17px; } #tale h3 { font-size: 15px; margin: 18px 0 6px; }
+.tl { list-style: none; margin: 0; padding: 0; } .tl li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 7px 0; font-weight: 400; font-size: 14px; } .tl li + li { border-top: 1px solid color-mix(in srgb, var(--ink) 13%, transparent); } .tl time { opacity: .72; font-size: 13px; } .tl .big span { font-weight: 700; } .tl .you span { color: var(--accent); font-weight: 700; } .tl li[data-who] { cursor: pointer; }
+.who { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; min-height: 44px; } .who:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); } .who b { display: block; } .who span { font-weight: 400; font-size: 14px; }
+.meter { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #6f9fce, #e8dcc4 50%, #e2683c); position: relative; margin: 14px 8px 4px; } .meter i { position: absolute; top: -5px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--ink); border: 3px solid var(--paper); } .ends { display: flex; justify-content: space-between; font-size: 13px; font-weight: 400; }
+#cPast { font-size: 14px; }
+/* talking */
+#talk { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); background: var(--paper); border-radius: 16px; padding: 14px 16px; z-index: 6; max-height: min(400px, calc(100vh - 170px)); display: flex; flex-direction: column; }
+#talk h2 { font-size: 21px; padding-right: 40px; } #talkLog { overflow: auto; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; min-height: 44px; } #talkLog p { margin: 0; padding: 7px 12px; border-radius: 12px; font-weight: 400; max-width: 88%; } #talkLog .them { background: color-mix(in srgb, var(--ink) 10%, transparent); align-self: flex-start; } #talkLog .me { background: var(--accent); color: var(--paper); align-self: flex-end; }
+/* on foot */
+#hud, #stick, #dash { display: none; } .fp header, .fp #tools, .fp #turn, .fp footer, .fp #wipe { display: none; } .fp #map { cursor: move; }
+.fp #hud { display: flex; flex-direction: column; align-items: center; gap: 8px; position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 4; } #hud .row { justify-content: center; } #hud button, #hows { pointer-events: auto; }
+#hint { margin: 0; background: var(--ink); color: var(--paper); border-radius: 10px; padding: 6px 12px; font-weight: 400; font-size: 13px; text-align: center; max-width: calc(100vw - 24px); } #hows { display: flex; background: var(--paper); border-radius: 14px; padding: 4px; } #hows button { min-height: 44px; padding: 0 14px; border-radius: 10px; } #hows [aria-pressed=true] { background: var(--ink); color: var(--paper); } #hud .b { background: var(--paper); box-shadow: none; } #acts .b { background: var(--accent); color: var(--paper); max-width: 86vw; overflow: hidden; text-overflow: ellipsis; }
+.fp #dash { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: min(24vh, 190px); pointer-events: none; } #dash svg { width: 100%; height: 100%; display: block; } #dash g { display: none; stroke-width: initial; } .bike #dash .bikeD, .car #dash .carD, .saucer #dash .ufoD { display: block; } #dash g * { vector-effect: none; } #dash .carD path:first-child, #dash .ufoD *, #dash .carD circle:nth-of-type(n+2), #dash .bikeD path:last-of-type, #dash .bikeD circle { stroke: none; }
+.fp #mini { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); } .fp #card { top: 230px; bottom: auto; }
+@media (pointer: coarse) { .fp:not(:has(#talk:not([hidden]))) #stick { display: block; position: fixed; left: 18px; bottom: calc(196px + env(safe-area-inset-bottom, 0px)); width: 124px; height: 124px; border-radius: 50%; background: rgb(255 255 255 / .32); touch-action: none; z-index: 4; } #knob { position: absolute; left: 36px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: var(--paper); } }
+@media (max-width: 640px) { #hows button { padding: 0 11px; } #tale { top: auto; height: 74vh; } }
+body:has(#tale:not([hidden])) header, body:has(#tale:not([hidden])) #mini { visibility: hidden; }
+@media (min-width: 641px) { body:has(#tale:not([hidden])) footer { left: 384px; } }
+@media (max-width: 640px) and (max-height: 760px) { #tools { display: grid; grid-template-columns: 44px 44px; } #turn { top: calc(222px + env(safe-area-inset-top, 0px)); } }
+body:has(#talk:not([hidden])) #hint, body:has(#talk:not([hidden])) #acts { display: none; }

@@ -1,0 +1,54 @@
+/* Reading people: the stories panel (one person, or two compared) and talking to someone face to face.
+ * `A` is what the app lends us: time, selection, storage and the current world. */
+window.TALE = function (A) {
+  const $ = (i) => document.getElementById(i), G = SAGA, S = SIM, h32 = S.h32, el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
+  let a = -1, b = -1, shown = '', all = false, talk = -1, turn = 0, mine = A.store.get('mine', []);
+  const day = (t) => { const c = S.clock(t), n = S.clock(A.now()).day - c.day, h = Math.floor(c.min / 60), clk = `${h % 12 || 12}:${String(Math.floor(c.min % 60)).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; return n === 0 ? clk : n === 1 ? 'Yesterday' : n < 7 ? `${n} days ago` : new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' }); };
+  const nm = (c) => G.name(c) || A.nameOf(c), one = (c) => (nm(c) || 'Someone').replace(/^(\S+) \S+$/, G.odd(c) ? '$&' : '$1');
+  /** something you did to somebody: kept on this device only */
+  const did = (who, s) => { mine.push({ t: A.now(), who, s }); if (mine.length > 200) mine = mine.slice(-200); A.store.set('mine', mine); shown = ''; };
+  const past = (c) => { const t = A.now(); return [...G.history(c, t).map((e) => ({ t: e.t, s: G.tell(e), big: e.big, o: e.a === c ? e.b : e.a })), ...mine.filter((m) => m.who === c && m.t <= t).map((m) => ({ t: m.t, s: m.s, you: 1, o: -1 }))].sort((p, q) => q.t - p.t).slice(0, 100); };
+  const list = (L) => { const u = el('ol', 'tl'); for (const e of L) { const li = el('li', e.big ? 'big' : e.you ? 'you' : ''); li.append(el('time', '', day(e.t)), el('span', '', e.s)); if (e.o >= 0 && e.go) { li.dataset.who = e.o; } u.append(li); } return u; };
+  const chip = (c, s) => { const q = el('button', 'who'); q.dataset.who = c; q.append(el('b', '', nm(c)), el('span', '', s)); return q; };
+  const says = (r) => `${G.label(r)}`;
+  function circle(c) { const C = G.circle(c), up = C.filter((q) => q.r.w > 16).sort((p, q) => q.r.w - p.r.w).slice(0, 5), dn = C.filter((q) => q.r.grudge || q.r.w < -8).sort((p, q) => p.r.w - q.r.w).slice(0, 3); return { up, dn, n: C.length }; }
+  function pairView(o) {
+    const r = G.bond(a, b), t = A.now(), n = [one(a), one(b)]; o.append(el('p', 'lead', `${n[0]} and ${n[1]} ${G.label(r)}.`));
+    if (!r || !r.n) { const c = G.chain(a, b); o.append(el('p', '', c && c.length > 2 ? `They are ${c.length - 1} handshakes apart: ${c.map(nm).join(', who knows ')}.` : 'No friends in common yet. The mountain is small; give it a week.')); return; }
+    const m = el('div', 'meter'); m.setAttribute('role', 'img'); m.setAttribute('aria-label', `Warmth ${Math.round(r.w)} on a scale from -100 to 100`); const i = el('i'); i.style.left = (r.w + 100) / 2 + '%'; m.append(i); const w = el('div', 'ends'); w.append(el('span', '', 'Frosty'), el('span', '', 'Inseparable')); o.append(m, w);
+    const f = [r.fam ? `They live under one roof and have ${r.n} moments on record.` : `First met ${day(r.t0)}. ${r.n} ${r.n === 1 ? 'moment' : 'moments'} together since.`]; if (r.s[0] + r.s[1]) { const s = a < b ? r.s : [r.s[1], r.s[0]]; f.push(`Games: ${n[0]} ${s[0]}, ${n[1]} ${s[1]}.`); } if (r.owe) f.push(`${one(r.owe.by)} still has ${one(r.owe.by === a ? b : a)}’s ${r.owe.i}.`); if (r.grudge) f.push(`The trouble is ${r.grudge.w}.`); if (r.m.length) f.push(`They still bring up ${r.m.join(', ')}.`); o.append(el('p', '', f.join(' ')));
+    const ca = new Set(G.circle(a).filter((q) => q.r.w > 16).map((q) => q.who)), both = G.circle(b).filter((q) => q.r.w > 16 && ca.has(q.who)).slice(0, 6); if (both.length) o.append(el('p', '', `Friends in common: ${both.map((q) => nm(q.who)).join(', ')}.`));
+    o.append(el('h3', '', 'What happened between them'), list(r.log.filter((e) => e.t <= t).slice().reverse().map((e) => ({ t: e.t, s: G.tell(e), big: e.big }))));
+  }
+  function view() {
+    const o = $('taleBody'), t = A.now(), k = [a, b, all, G.stats.count, mine.length, Math.floor(t / 6e4)].join(); if ($('tale').hidden || k === shown) return; const keep = o.scrollTop, same = shown.split(',').slice(0, 2).join() === [a, b].join(); shown = k; o.textContent = ''; $('taleBack').hidden = a < 0; $('taleH').textContent = a < 0 ? 'Who’s who' : b < 0 ? nm(a) : `${one(a)} & ${one(b)}`; $('taleFind').placeholder = a < 0 ? 'Find somebody by name' : `Compare ${one(a)} with…`; $('taleFind').setAttribute('aria-label', $('taleFind').placeholder);
+    const q = $('taleFind').value.trim().toLowerCase(); if (q) { const C = G.cast().filter((c) => c !== a && nm(c).toLowerCase().includes(q)).slice(0, 30); if (!C.length) o.append(el('p', '', 'Nobody up here goes by that.')); for (const c of C) o.append(chip(c, a >= 0 ? says(G.bond(a, c)) : what(c))); return; }
+    if (a >= 0 && b >= 0) pairView(o);
+    else if (a >= 0) { const c = circle(a), P = past(a); if (!G.known(a)) o.append(el('p', '', 'A day visitor. They aren’t in town long enough to be written about.')); else o.append(el('p', '', `${what(a)} ${c.n ? `Knows ${c.n} people up here.` : 'New in town.'}`)); if (c.up.length) { o.append(el('h3', '', 'Closest to')); for (const x of c.up) o.append(chip(x.who, says(x.r))); } if (c.dn.length) { o.append(el('h3', '', 'Best kept apart from')); for (const x of c.dn) o.append(chip(x.who, x.r.grudge ? 'over ' + x.r.grudge.w : says(x.r))); } if (P.length) { o.append(el('h3', '', `Last ${P.length} things that happened`), list(all ? P : P.slice(0, 20))); if (P.length > 20 && !all) { const m = el('button', 'b', `Show all ${P.length}`); m.id = 'taleAll'; o.append(m); } } }
+    else { const N = G.news(t, 10); o.append(el('p', '', `${G.cast().length} neighbours, ${G.stats.count.toLocaleString('en-US')} small events since October 1st. Everyone who visits sees the same past. All of it is made up.`)); if (N.length) o.append(el('h3', '', 'Lately'), list(N.map((e) => ({ t: e.t, s: G.tell(e), big: 0, o: e.a, go: 1 })))); o.append(el('h3', '', 'Not on the census')); for (const c of G.FOLK) o.append(chip(c.id, c.job + '.')); o.append(el('h3', '', 'Residents')); for (let i = 0; i < 40; i++) o.append(chip(h32(S.clock(t).day, 0, 1) % 200 + i, what(h32(S.clock(t).day, 0, 1) % 200 + i))); }
+    o.scrollTop = same ? keep : 0;
+  }
+  const what = (c) => { if (G.odd(c)) return G.FOLK.find((f) => f.id === c).job + '.'; if (c < 240) { const j = S.people[c].job; return j[0].toUpperCase() + j.slice(1) + '.'; } return A.whatOf(c); };
+  function open(c = -1, d = -1) { a = c; b = d; all = false; shown = ''; $('taleFind').value = ''; $('tale').hidden = false; $('card').hidden = true; view(); }
+  const close = () => { $('tale').hidden = true; a = b = -1; };
+  $('taleX').onclick = () => { close(); A.closed(); }; $('taleBack').onclick = () => { if (b >= 0) b = -1; else a = -1; $('taleFind').value = ''; shown = ''; view(); }; $('taleFind').oninput = () => { shown = ''; view(); };
+  $('taleBody').onclick = (e) => { if (e.target.id === 'taleAll') { all = true; shown = ''; view(); return; } const q = e.target.closest('[data-who]'); if (!q) return; const c = +q.dataset.who; if (a < 0) a = c; else b = c; $('taleFind').value = ''; all = false; shown = ''; view(); }; $('taleGo').onclick = () => { const c = b >= 0 ? b : a; if (c >= 0) { const w = a; close(); A.find(c >= 0 ? w : c); } };
+
+  // ---- talking to someone ----
+  const pick = (l, ...k) => l[h32(...k) % l.length];
+  const said = (s, you) => { const p = el('p', you ? 'me' : 'them', s); $('talkLog').append(p); while ($('talkLog').children.length > 6) $('talkLog').firstChild.remove(); $('talkLog').scrollTop = 1e6; };
+  function mood(c) { const n = mine.filter((m) => m.who === c); return n.reduce((s, m) => s + (/cocoa|joke|waved/.test(m.s) ? 1 : /snowball/.test(m.s) ? -1 : 0.3), 0); }
+  function meet(c) {
+    if (c < 0) return; talk = c; turn = 0; $('talk').hidden = false; $('talkN').textContent = nm(c); $('talkLog').textContent = ''; const m = mood(c), met = mine.some((q) => q.who === c), odd = G.odd(c) && G.FOLK.find((f) => f.id === c).k;
+    said(odd ? pick(odd === 'alien' ? ['Greetings, fellow human. I too have knees.', 'Hello. I am from Ohio. Please do not ask which part.'] : ['…You can see me?', 'Evening. Lovely night to be a tree.', 'Please don’t scream. The last one screamed.'], c, met | 0, 701) : m < -0.5 ? pick(['Oh. It’s you. Hands where I can see them.', 'If that’s another snowball, I’m leaving.'], c, 702) : met ? pick(['You again! Good.', 'Ah, my favourite floating voice.', 'Back already? Lovely.'], c, 703) : pick(['Hello! New face.', 'Oh, hi! Cold enough for you?', 'Hello there. Mind the ice.'], c, 704)); ask();
+  }
+  function ask() {
+    const c = talk, o = $('talkAsk'); o.textContent = ''; const K = G.known(c), t = A.now(), C = K ? circle(c) : { up: [], dn: [] }, add = (s, f) => { const q = el('button', 'b', s); q.onclick = () => { said(s, 1); f(); turn++; ask(); }; o.append(q); };
+    add('What are you up to?', () => said(A.doing(c)));
+    if (K) add('Heard any gossip?', () => { const H = G.history(c, t).filter((e) => e.b >= 0).slice(0, 24), e = H.length && pick(H, c, turn, Math.floor(t / 6e4), 711); said(e ? `${day(e.t) === 'Yesterday' ? 'Yesterday, well.' : 'So.'} ${G.tell(e).replace(new RegExp('\\b' + one(c) + '’s\\b', 'g'), 'my').replace(new RegExp('\\b' + one(c) + '\\b', 'g'), 'yours truly')}` : 'Nothing yet. I only just got here.'); });
+    const f = C.up[turn % Math.max(1, C.up.length)], g = C.dn[turn % Math.max(1, C.dn.length)]; if (f) add(`What do you think of ${one(f.who)}?`, () => { const e = f.r.log[f.r.log.length - 1]; said(pick([`${one(f.who)}? I’d share my last waffle.`, `Oh, ${one(f.who)}. One of the good ones.`, `${one(f.who)} is why I still live here.`], c, f.who, 712) + (f.r.m.length ? ` We still talk about ${f.r.m[f.r.m.length - 1]}.` : '')); }); if (g) add(`And ${one(g.who)}?`, () => said(g.r.grudge ? pick([`We don’t discuss ${g.r.grudge.w}.`, `${one(g.who)} knows what they said about ${g.r.grudge.w}.`], c, g.who, 713) : `I’m sure ${one(g.who)} means well. I’m nearly sure.`));
+    add('Hand over a cocoa', () => { did(c, `A passing visitor gave ${one(c)} a cocoa.`); said(pick(['For me? You absolute gem.', 'With marshmallows! I’ll tell everybody.', 'I will name a sled after you.'], c, mine.length, 714)); }); add('Throw a snowball', () => { did(c, `A passing visitor hit ${one(c)} with a snowball from arm’s length.`); said(pick(['Hey! From THERE?', 'Right in the scarf. I’ll remember this.', 'Oh, it is ON.'], c, mine.length, 715)); });
+  }
+  const bye = () => { if (talk >= 0) { did(talk, `Stopped for a chat with a passing visitor.`); talk = -1; } $('talk').hidden = true; }; $('talkX').onclick = bye;
+  return { open, close, view, meet, bye, did, past, get talking() { return talk; }, get a() { return a; }, get on() { return !$('tale').hidden; } };
+};

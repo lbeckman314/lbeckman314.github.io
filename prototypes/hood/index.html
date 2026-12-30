@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tiny Hood</title>
-<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Explore a cosy model railway village of real and invented buildings, tap a house or business to lift its roof and watch people eat, dance, play pool and chat in speech bubbles, with steam trains and a crowd of thousands, wander a cosy painted version with round-door hill homes and lanterns, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
+<meta name="claude:search" content="A playful isometric 3D simulation of Mt. Hood, Oregon, built from real terrain, chairlifts and trails. 240 made-up residents ski, climb, work and date on real Portland time. Explore a cosy model railway village of real buildings, tap a house or business to lift its roof and watch people eat, dance, play pool and chat in speech bubbles, read the shared history of 700 neighbours and compare any two of them, walk, bike, drive or fly a saucer around in first person and talk to people, meet yetis, Bigfoots and aliens, wander a cosy painted version with round-door hill homes and lanterns, explore a detailed 10-metre map with a rotating, tilting camera and a full horizon, or switch between many visual styles such as voxel, paper, knitted, pixel art and one-bit, compare two side by side, and drop snowmen, campfires or snowballs. A living diorama or tiny world toy.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -22,9 +22,20 @@
 
 <aside id="card" hidden aria-live="polite">
   <button class="x" id="cardX" aria-label="Close"></button>
-  <h2 id="cName"></h2><p id="cJob"></p><p id="cDo"></p><blockquote id="cSay"></blockquote><p id="cLove"></p>
-  <div class="row"><button id="cFollow" class="b">Follow</button><button id="cPartner" class="b" hidden></button></div>
+  <h2 id="cName"></h2><p id="cJob"></p><p id="cDo"></p><blockquote id="cSay"></blockquote><p id="cLove"></p><p id="cPeer" hidden></p><p id="cPast" hidden></p>
+  <div class="row"><button id="cFollow" class="b">Follow</button><button id="cTalk" class="b" hidden>Talk</button><button id="cStory" class="b" hidden>Story</button><button id="cEyes" class="b" hidden>Their eyes</button><button id="cPartner" class="b" hidden></button></div>
 </aside>
+
+<section id="tale" hidden aria-label="People and their stories">
+  <button class="x" id="taleX" aria-label="Close"></button>
+  <h2 id="taleH">Who’s who</h2>
+  <div class="row"><button class="b" id="taleBack" hidden>Back</button><input id="taleFind" type="search" autocomplete="off"><button class="b" id="taleGo">Find</button></div>
+  <div id="taleBody"></div>
+</section>
+<section id="talk" hidden aria-label="Conversation"><button class="x" id="talkX" aria-label="Say goodbye"></button><h2 id="talkN"></h2><div id="talkLog" aria-live="polite"></div><div id="talkAsk" class="chips"></div></section>
+<div id="dash" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice"><g class="bikeD"><path d="M60 84c40-34 90-26 140-26s100-8 140 26" fill="none" stroke="#3b3a44" stroke-width="11" stroke-linecap="round"/><path d="M60 84l-22 10M340 84l22 10" stroke="#a5462f" stroke-width="16" stroke-linecap="round"/><path d="M192 56h16v64h-16z" fill="#c9862f"/><circle cx="238" cy="52" r="9" fill="#e9d9a8"/></g><g class="carD"><path d="M-40 120V84c60-26 420-26 480 0v36z" fill="#6b3f2b"/><path d="M-40 88c60-26 420-26 480 0" fill="none" stroke="#e9d9b5" stroke-width="4"/><circle cx="130" cy="122" r="44" fill="none" stroke="#2d2a33" stroke-width="10"/></g><g class="ufoD"><path d="M-40 120V98c80-34 400-34 480 0v22z" fill="#8d99ad"/><circle cx="120" cy="100" r="7" fill="#ff7a9a"/><circle cx="165" cy="93" r="7" fill="#ffe27a"/><circle cx="235" cy="93" r="7" fill="#7af0c8"/><circle cx="280" cy="100" r="7" fill="#ffb45e"/></g></svg></div>
+<div id="hud"><p id="hint"></p><div class="row" id="acts"><button id="doTalk" class="b" hidden></button><button id="doDoor" class="b" hidden></button></div><div class="row"><div id="hows"><button data-how="walk">Walk</button><button data-how="bike">Bike</button><button data-how="car">Drive</button><button data-how="saucer">Saucer</button></div><button id="fpX" class="b">Back up</button></div></div>
+<div id="stick" aria-hidden="true"><i id="knob"></i></div>
 
 <section id="panel" hidden aria-label="Sky and tweaks">
   <button class="x" id="panelX" aria-label="Close"></button>
@@ -34,6 +45,7 @@
   <h2>Weather</h2><div class="chips" id="weather"></div>
   <h2>Season</h2><div class="chips" id="season"></div>
   <h2>Tweaks for this look</h2>
+  <label id="tiltL">Miniature blur <input id="tiltR" type="range" min="0" max="2" step="0.1" value="1"></label>
   <label>Mountain height <input id="ex" type="range" min="0.5" max="2" step="0.1" value="1"></label>
   <label>People size <input id="folk" type="range" min="0.5" max="2.5" step="0.1" value="1"></label>
   <label>Trees <input id="trees" type="range" min="0" max="1.8" step="0.2" value="1"></label>
@@ -78,6 +90,9 @@
 <script src="trailmap.js"></script>
 <script src="chatter.js"></script>
 <script src="inside.js"></script>
+<script src="saga.js"></script>
+<script src="tale.js"></script>
+<script src="walkabout.js"></script>
 <script src="village.js"></script>
 <script src="scale.js"></script>
 <script src="hollow.js"></script>
