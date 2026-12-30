@@ -99,7 +99,7 @@ Both are in the Play tray, load only when opened, and arrive through the same cl
 
 ## Other places
 
-`tools/bake_place.py` turns an OpenStreetMap extract and elevation tiles into one file per town. Footprints, streets, bridges, tracks, water, mapped trees and names are real. Heights are real where mapped (most of downtown Portland) and guessed elsewhere. Colours, people, traffic and boats are made up; where everybody is comes from the clock, as on the mountain. Weather is the forecast for that town. You can't go indoors there yet, and characters you make stay on the mountain.
+`tools/bake_place.py` turns an OpenStreetMap extract and elevation tiles into one file per town. Footprints, streets, bridges, tracks, water, mapped trees and names are real. Heights are real where mapped (most of downtown Portland) and guessed elsewhere. Colours, people, traffic and boats are made up; where everybody is comes from the clock, as on the mountain. Weather is the forecast for that town. Characters you make turn up in the streets for the day, but you can't go indoors there yet.
 
 ## Weather
 
