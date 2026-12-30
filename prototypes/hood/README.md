@@ -12,8 +12,11 @@ Not linked from, or built into, the Astro site.
 | `sim.js` | 240 residents and four cryptids as a pure function of the clock: no stored state, no networking |
 | `world.js` | Renderer: swappable terrain, trees, people and a post-processing shader |
 | `looks.js` | 23 of the looks. Add an entry here to add a look |
-| `scale.js` | The true-scale look: real footprints, car parks, lift towers, streets, and the crowd renderer |
-| `crowd.js` | Everyone who isn't a named resident: a head count from published figures |
+| `scale.js` | The main look, Cosy train set: real footprints, car parks, lift towers, streets, the crowd renderer, and lifting roofs off |
+| `village.js` | Makes it snug: plumper houses, infill cabins, lamps, string lights, stalls, fires and gardens |
+| `inside.js` | Floor plans, furniture and people for every building you can enter |
+| `chatter.js` | What people say to each other |
+| `crowd.js` | Everyone who isn't a named resident: a head count from published figures, and where they gather |
 | `town.js` | Baked buildings, car parks, lifts, streets and ski runs (107 KB) |
 | `hollow.js` | The painted, cosy true-scale look: palette, brushwork filter, party field and leaning light |
 | `homes.js` | What a real footprint becomes: alpine cabins and lodges, or turf homes with round doors |
@@ -23,7 +26,17 @@ Not linked from, or built into, the Astro site.
 | `detail.js` | Baked 10 m terrain and land cover (1.7 MB), fetched only when a 10 m look opens |
 | `app.js` | Camera, tools, panels, compare wipe |
 
-Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs` checks the head count, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs` checks the head count, `test_inside.cjs OUT desktop|phone|plans` goes indoors and checks every floor plan, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
+
+## Going inside
+
+Tap a building for its card, or zoom right in and the roof lifts off. Each floor plan is worked out from the building's number, its kind and the hour, so everybody watching sees the same game of pool. Rooms are only built while you are looking at them.
+
+What is real and what isn't, in this look:
+
+- Real: where mapped buildings stand, their outline shape, and the names of named places.
+- Stretched: people and houses are bigger than life. People are drawn 1.3 times normal size, and buildings grow by up to 1.75 times until they nearly touch a neighbour or a street. The other true-scale looks are not stretched.
+- Invented: 191 infill cabins in Government Camp (their cards say so), every interior, stall, fire and conversation, all the people, and the names of unnamed cabins. How busy a business looks is a guess, not its opening hours.
 
 ## Getting about, and staying quick
 
@@ -31,7 +44,7 @@ The four detailed looks open close in, zoom out to the whole mountain, and have 
 
 - Forest near the camera is split into 300 m blocks, each drawn at its own level of detail and skipped when off screen. Buildings, streets and lifts are cut into 700 m squares the same way.
 - People and parked cars are only drawn near the view, with simpler shapes until you zoom right in. Far out, a person is one box and casts no shadow.
-- The heaviest view, around Government Camp, is about 2.7 million triangles (shadows included); the whole mountain is about 1.4 million.
+- The heaviest view, around Government Camp, was about 2.7 million triangles (shadows included) before the village filled up. Software-rendered frames there are now 40 to 50% slower than before, and about 20% slower for the whole mountain. Nobody has timed it on a real phone yet.
 - Shade under trees and around houses is baked into the ground, so it costs nothing per frame.
 
 ## How many people?

@@ -42,7 +42,9 @@ footer > * { pointer-events: auto; }
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #labels button { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--paper); color: var(--ink); border-radius: 7px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
 #labels button::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 12px; background: var(--paper); }
-#labels i { position: absolute; left: 0; top: 0; font: 400 14px/1.3 "Nunito Sans", system-ui, sans-serif; background: #fff; color: #222; border-radius: 12px 12px 12px 3px; padding: 6px 11px; max-width: 210px; }
+#labels i { position: absolute; left: 0; top: 0; font: 400 14px/1.3 "Nunito Sans", system-ui, sans-serif; background: #fff; color: #222; border-radius: 12px 12px 12px 3px; padding: 6px 11px; max-width: 190px; width: max-content; font-style: normal; font-weight: 600; box-shadow: 0 2px 0 rgb(60 30 10 / .18); }
+#labels .tag { font: 700 12px/1.2 "Nunito Sans", system-ui, sans-serif; background: #5a3a26; color: #ffe9c4; padding: 4px 9px; border-radius: 5px; box-shadow: inset 0 0 0 1px #c9975a; } #labels .tag::after { display: none; }
+#labels .pop { animation: pop .22s ease-out; } @keyframes pop { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { #labels .pop { animation: none; } }
 
 #card, #panel { position: fixed; background: var(--paper); border-radius: 16px; padding: 16px 18px; width: min(310px, calc(100vw - 84px)); }
 #card { left: 14px; top: 132px; } #card h2 { font-size: 23px; padding-right: 34px; } #card p { margin: 6px 0; font-weight: 400; } #cDo { font-weight: 700 !important; }
@@ -92,4 +94,6 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
   #gossip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-height: 560px) { #mini:not(.shut) #miniC { width: 104px; height: 104px; } }
+@media (max-width: 699px) { #card.in { bottom: 128px; padding: 12px 14px; } #card.in p { margin: 2px 0 6px; font-size: 14px; } #card.in #cJob, #card.in #cSay, #card.in #cPartner { display: none; } #labels i { font-size: 12.5px; max-width: 150px; padding: 5px 9px; } }
+@media (max-height: 780px) { #card:not([hidden]) ~ #mini { display: none; } }
 #mini.wide { left: 50% !important; top: 50%; bottom: auto !important; transform: translate(-50%, -50%); z-index: 6; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .35); } #mini.wide #miniC { width: min(92vw, 88vh, 900px) !important; height: min(92vw, 88vh, 900px) !important; }
