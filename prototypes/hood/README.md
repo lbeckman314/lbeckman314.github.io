@@ -36,6 +36,11 @@ Not linked from, or built into, the Astro site.
 | `trailmap.js` | The hand-drawn minimap |
 | `vista.js` | Two more 10 m looks: perspective camera, streamed terrain and forest, horizon |
 | `detail.js` | Baked 10 m terrain and land cover (1.7 MB), fetched only when a 10 m look opens |
+| `cloud.js`, `visitors.js` | The opening: painted clouds, title lettering, and who flies past while it loads |
+| `sky.js` | What flies over the world itself, and what answers when tapped |
+| `govy.js` | The Govy 500 drifting game |
+| `ride.js`, `ski.js`, `heights.webp`, `forest.webp` | Top to Bottom, the ski and snowboard game: 25 m heights, real runs, lifts and parks, and where the trees are |
+| `place.js`, `places/` | The other places on the Travel map: Welches, Hood River and a first Portland |
 | `app.js` | Camera, tools, panels, compare wipe |
 
 Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `build_rail.cjs` plans the railway route, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks (add part names to run some of it), `test_crowd.cjs full|near` checks the head count, `test_saga.cjs past|desktop|phone` checks the histories and the Bonds view, `test_talk.cjs talk|make desktop|phone` checks that nobody repeats themselves and that made characters are remembered, `test_touch.cjs one|two` uses real two-finger input, `test_zoom.cjs [FROM TO]` looks for anything that pops, `test_inside.cjs OUT desktop|phone|plans` goes indoors and checks every floor plan, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
@@ -84,6 +89,17 @@ Three styles, under the time and weather panel. **Blocks** (the default) are squ
 ## Animals
 
 `wild.js` keeps 31 groups: six flocks of ravens, Canada jays, a bald eagle, two elk herds, deer, snowshoe hares, foxes, coyotes, squirrels and (not in winter) a bear. The species live on the real Mt Hood; the groups, their numbers and their names are invented. Like the people they are worked out from the clock, so everybody sees the same ravens. Tap a group and it bolts. The panel's Animals buttons find them.
+
+## Two games
+
+Both are in the Play tray, load only when opened, and arrive through the same clouds.
+
+- **Govy 500** is invented: three courses on real Government Camp streets and one highway drive from Welches past Meadows to Hood River. The highway follows the real road's line, much shortened, with some bends added.
+- **Top to Bottom** uses real terrain (25 m), runs and lifts. Jumps and rails sit in the real terrain parks but their positions are invented. Speeds and physics are arcade ones, avalanches and crevasses are left out, and none of it is a guide to skiing the real mountain.
+
+## Other places
+
+`tools/bake_place.py` turns an OpenStreetMap extract and elevation tiles into one file per town. Footprints, streets, bridges, tracks, water, mapped trees and names are real. Heights are real where mapped (most of downtown Portland) and guessed elsewhere. Colours, people, traffic and boats are made up; where everybody is comes from the clock, as on the mountain. Weather is the forecast for that town. You can't go indoors there yet, and characters you make stay on the mountain.
 
 ## Weather
 
