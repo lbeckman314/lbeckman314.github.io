@@ -21,6 +21,15 @@ Not linked from, or built into, the Astro site.
 
 Tools (`tools/`): `build_data.py`, `build_detail.py` and `build_town.py` rebake the data, `test_sim.cjs` checks the simulation, `test_ui.cjs OUT desktop|phone` drives the page, `test_vista.cjs OUT` checks the 10 m and true-scale looks, `test_crowd.cjs` checks the head count, `shoot.cjs` renders looks to images, `sheet.py` tiles them.
 
+## Getting about, and staying quick
+
+The three detailed looks stop zooming out at a neighbourhood-sized view and show a minimap instead: tap or drag it, or focus it and use the arrow keys. Red specks are people. The toy looks still show the whole slab.
+
+- Forest near the camera is split into 300 m blocks, each drawn at its own level of detail and skipped when off screen. Buildings, streets and lifts are cut into 700 m squares the same way.
+- People and parked cars are only drawn near the view, with simpler shapes until you zoom right in.
+- Around Government Camp this took a frame from about 7 million triangles to 2.5 million (shadows included).
+- Shade under trees and around houses is baked into the ground, so it costs nothing per frame.
+
 ## How many people?
 
 The true-scale look puts one party on each mapped parking stall (2.3 people a car on average, an assumption), then fills the stalls by day of week, season, weather and hour. Because car parks cap the crowd, the mapped area is a useful check: the Meadows lots come out at 3,953 stalls against 3,526 reported.

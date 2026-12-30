@@ -40,7 +40,7 @@ footer > * { pointer-events: auto; }
 #all { background: var(--accent); color: var(--paper); box-shadow: none; }
 
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-#labels button { position: absolute; left: 0; top: 0; pointer-events: auto; background: var(--paper); color: var(--ink); border-radius: 7px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
+#labels button { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--paper); color: var(--ink); border-radius: 7px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
 #labels button::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 12px; background: var(--paper); }
 #labels i { position: absolute; left: 0; top: 0; font: 400 14px/1.3 "Nunito Sans", system-ui, sans-serif; background: #fff; color: #222; border-radius: 12px 12px 12px 3px; padding: 6px 11px; max-width: 210px; }
 
@@ -78,3 +78,16 @@ input[type=range] { accent-color: var(--accent); width: 100%; height: 30px; }
   #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } .t b { font-size: 18px; } .t span { font-size: 13px; }
 }
 @media (max-height: 520px) { #gossip { display: none; } #tools { flex-direction: row; } #turn { top: 72px; } #card { top: 90px; max-height: calc(100vh - 170px); overflow: auto; } }
+
+/* minimap */
+#mini { position: fixed; left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--paper); border-radius: 14px; padding: 5px; }
+#miniC { display: block; width: 188px; height: 188px; border-radius: 10px; cursor: crosshair; touch-action: none; }
+#miniB { position: absolute; right: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: center; } #miniB svg { width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--paper); }
+#mini.shut #miniC { display: none; } #mini.shut { width: 54px; height: 54px; } #mini.shut #miniB { inset: 5px; }
+@media (max-width: 1240px) { #mini { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); } #miniC { width: 148px; height: 148px; } }
+@media (max-width: 640px) {
+  #mini { bottom: calc(126px + env(safe-area-inset-bottom, 0px)); } #miniC { width: 124px; height: 124px; } #card:not([hidden]) ~ #mini { display: none; }
+  #dock { flex-wrap: nowrap; } #lookName { order: 0; } #lookName span, #love { display: none; } #lookName b { font-size: 17px; } #prev, #next, #cmp, #shake, #all { order: 1; } #all { padding: 0 11px; flex: none; }
+  #gossip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-height: 560px) { #mini:not(.shut) #miniC { width: 104px; height: 104px; } }
