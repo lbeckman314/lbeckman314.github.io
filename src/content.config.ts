@@ -96,7 +96,41 @@ const resumePublications = defineCollection({
   }),
 });
 
+// Life events on /about, below the resume. Keep the fields in step with the
+// `timeline` entry in .pages.yml: Pages CMS drops fields it doesn't know.
+const timeline = defineCollection({
+  loader: file("src/content/timeline.yaml"),
+  schema: ({ image }) =>
+    // Strict, so a misspelled or outdated field fails the build instead of
+    // silently hiding a photo.
+    z.strictObject({
+      id: z.string(),
+      date: z.coerce.date(),
+      // How much of the date is known, and so shown. For "some time in 2019",
+      // use 2019-01-01 with precision: year.
+      precision: z.enum(["day", "month", "year"]).default("day"),
+      title: z.string(),
+      href: z.string().optional(),
+      // Plain text under the title. Line breaks are kept.
+      description: z.string().optional(),
+      // Shown in this order.
+      images: z
+        .array(
+          z.strictObject({
+            // Relative to timeline.yaml, e.g. ../assets/timeline/photo.jpg.
+            src: image(),
+            // Also written on the photo, like a label on a Polaroid.
+            alt: z.string(),
+          }),
+        )
+        .optional(),
+      // Shown in `npm run dev` only. The image files are still published.
+      draft: z.boolean().optional(),
+    }),
+});
+
 export const collections = {
+  timeline,
   notes,
   projects,
   favorites,

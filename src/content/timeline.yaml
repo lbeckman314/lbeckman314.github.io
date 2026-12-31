@@ -1,0 +1,130 @@
+# Personal timeline shown at the bottom of /about, newest first (order here
+# doesn't matter). Each entry needs a unique `id`, a full `date` and a `title`.
+#   href:      optional link for the title
+#   description: optional plain text under the title; line breaks are kept
+#              (start with `description: |` to write several lines)
+#   images:    optional list of photos, shown in this order. Each one needs:
+#                src: path relative to this file, e.g. ../assets/timeline/photo.jpg
+#                alt: short label, written on the photo and read out by screen
+#                     readers
+#   precision: day (default), month or year; how much of the date to show.
+#              For "some time in 2019", use 2019-01-01 with precision: year.
+#   draft:     true shows the entry in `npm run dev` only, not when published
+#              (its image files are still copied into the build, so don't rely on
+#              this to keep photos private)
+#
+# Also editable in Pages CMS (see .pages.yml). Saving there rewrites this file
+# without its comments; the fields are described in src/content.config.ts too.
+#
+# PLACEHOLDERS: made-up events showing each format. Replace them with real
+# ones and remove `draft: true`.
+
+- id: marathon-pdx-3
+  date: 2026-10-04
+  title: "Marathon PDX 3"
+  images:
+    - src: ../assets/timeline/marathon-pdx-3.jpg
+      alt: "Marathon PDX 3"
+
+- id: marathon-pdx-2
+  date: 2024-10-06
+  title: "Marathon PDX 2"
+
+- id: boring-marathon
+  date: 2024-09-15
+  title: "Boring Marathon"
+
+- id: hood-river-marathon
+  date: 2024-10-20
+  title: "Columbia Gorge Marathon"
+
+- id: hood-climb-3
+  date: 2022-05-11
+  title: "Hood Climb 3"
+  images:
+    - src: ../assets/timeline/hood-3.jpg
+      alt: "Hood Climb 3"
+    - src: ../assets/timeline/hood-3-2.jpg
+      alt: "Hood Climb 3"
+    - src: ../assets/timeline/hood-3-3.jpg
+      alt: "Hood Climb 3"
+    - src: ../assets/timeline/hood-3-4.jpg
+      alt: "Hood Climb 3"
+
+- id: marathon-pdx-1
+  date: 2021-10-03
+  title: "Marathon PDX 1"
+  images:
+    - src: ../assets/timeline/marathon-pdx-1.jpg
+      alt: "Marathon PDX 1"
+
+- id: Adopt Snapdragon
+  date: 2021-05-26
+  title: "Adopt Snapdragon"
+  images:
+    - src: ../assets/timeline/snap-1.jpg
+      alt: "Snapdragon"
+    - src: ../assets/timeline/snap-2.jpg
+      alt: "Snapdragon"
+    - src: ../assets/timeline/snap-3.jpg
+      alt: "Snapdragon"
+    - src: ../assets/timeline/snap-4.jpg
+      alt: "Snapdragon"
+
+- id: Uppsala-2020
+  date: 2015-09-01
+  title: "Study abroad year in Uppsala, Sweden"
+  images:
+    - src: ../assets/timeline/uppsala.jpg
+      alt: "Uppsala, Sweden"
+
+- id: shasta-climb
+  date: 2012-06-01
+  title: "Shasta Climb"
+  images:
+    - src: ../assets/timeline/shasta.jpg
+      alt: "Shasta Climb"
+    - src: ../assets/timeline/shasta-2.jpg
+      alt: "Shasta Climb"
+    - src: ../assets/timeline/shasta-3.jpg
+      alt: "Shasta Climb"
+
+- id: ski-team
+  date: 2013-01-01
+  title: "Ski Team"
+  images:
+    - src: ../assets/timeline/ski-team-1.jpg
+      alt: "Ski Team"
+    - src: ../assets/timeline/ski-team-2.jpg
+      alt: "Ski Team"
+    - src: ../assets/timeline/ski-team-3.jpg
+      alt: "Ski Team"
+
+- id: hood-climb-2
+  date: 2006-06-01
+  title: "Hood Climb 2"
+
+- id: hood-climb-1
+  date: 2004-06-01
+  title: "Hood Climb 1"
+  images:
+    - src: ../assets/timeline/hood-1.jpg
+      alt: "Hood Climb 1"
+    - src: ../assets/timeline/hood-1-2.jpg
+      alt: "Hood Climb 1"
+    - src: ../assets/timeline/hood-1-3.jpg
+      alt: "Hood Climb 1"
+
+- id: deschutes-river
+  date: 1997-04-17
+  title: "Deschutes River, Oregon"
+  images:
+    - src: ../assets/timeline/river.jpg
+      alt: "Deschutes River, Oregon"
+
+- id: born
+  date: 1995-04-17
+  title: "Born April 17, 1995"
+  images:
+    - src: ../assets/timeline/born.jpg
+      alt: "Born April 17, 1995"

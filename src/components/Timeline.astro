@@ -1,24 +1,33 @@
 ---
+import type { ImageMetadata } from "astro";
+import "@fontsource/caveat/400.css";
+import { Icon } from "astro-icon/components";
+import { getImage, Image } from "astro:assets";
+
 // Chirpy-style vertical timeline (adapted from the Chirping Astro theme,
 // https://github.com/kannansuresh/chirping-astro). Groups entries by year
 // and renders a line + dot markers built entirely from absolutely
-// positioned pseudo-elements against fixed-height rows - no JS.
+// positioned pseudo-elements. Photos open in a larger overlay; without JS they
+// link to the larger picture instead.
 //
 // Usage:
 //   <Timeline entries={[{ date: new Date(...), title: "...", href: "/..." }]} />
 //   <Timeline entries={[{ date: "2024-03-01", title: "...", href: "/..." }]} />
+//   <Timeline entries={[{ date: "2024-03-01", precision: "month", title: "..." }]} />
 
 export type TimelineEntry = {
   date: Date | string;
+  // How much of the date to show (default "day").
+  precision?: "day" | "month" | "year";
   title: string;
   href?: string;
+  // Plain text, shown under the title. Line breaks are kept.
+  description?: string;
+  // `alt` is also written on the photo, like a label on a Polaroid.
+  images?: { src: ImageMetadata; alt: string }[];
 };
 
-type NormalizedEntry = {
-  date: Date;
-  title: string;
-  href?: string;
-};
+type NormalizedEntry = Omit<TimelineEntry, "date"> & { date: Date };
 
 type Props = {
   entries: TimelineEntry[];
@@ -35,6 +44,50 @@ const normalized: NormalizedEntry[] = entries.map((entry) => {
   }
   return { ...entry, date };
 });
+
+// Printed width of a photo in px: at most 360px tall, never enlarged. Known up
+// front so the page doesn't jump as photos load, and so ones further down
+// aren't mistaken for being in view.
+const photoWidth = ({ width, height }: ImageMetadata, count: number) =>
+  Math.round(Math.min(width, count > 1 ? 202 : 316, (360 * width) / height));
+
+// Several photos are packed into two columns: each goes to whichever column is
+// shorter so far. `order` remembers the original sequence, for the overlay and
+// for narrow screens, where the columns merge back into one.
+type Photo = { src: ImageMetadata; alt: string; order: number };
+const packPhotos = (images: NonNullable<TimelineEntry["images"]>) => {
+  const photos: Photo[] = images.map((image, order) => ({ ...image, order }));
+  if (photos.length === 1) return [photos];
+  const columns = [0, 1].map(() => ({ height: 0, photos: [] as Photo[] }));
+  for (const photo of photos) {
+    const [a, b] = columns;
+    const column = b.height < a.height ? b : a;
+    const { src, alt } = photo;
+    // Picture, frame and gap, plus about 20px per line of label.
+    column.height +=
+      (photoWidth(src, photos.length) * src.height) / src.width +
+      35 +
+      20 * Math.max(1, Math.ceil(alt.length / 26));
+    column.photos.push(photo);
+  }
+  return columns.map((column) => column.photos);
+};
+
+// Multiplies the entry's lean, so neighboring photos don't line up.
+const TILTS = [1, -1.2, 0.5, -0.8];
+
+// The larger picture for the overlay.
+const largeImage = (src: ImageMetadata) =>
+  getImage({ src, width: Math.min(src.width, 1800), layout: "none" });
+
+// The date in words, as precisely as it is known.
+const longDate = ({ date, precision = "day" }: NormalizedEntry) =>
+  date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: precision === "year" ? undefined : "long",
+    day: precision === "day" ? "numeric" : undefined,
+    timeZone: "UTC",
+  });
 
 type YearGroup = { year: string; items: NormalizedEntry[] };
 
@@ -55,29 +108,79 @@ for (const entry of sorted) {
 
 {
   years.length > 0 && (
-    <div class="timeline">
+    <div class="tl">
       {years.map((group, i) => (
         <section class:list={["tl-year-block", { first: i === 0 }]}>
           <time class="tl-year">{group.year}</time>
           <ul>
             {group.items.map((item) => (
               <li>
-                <span class="tl-day">
-                  {item.date.toLocaleDateString("en-US", {
-                    day: "2-digit",
-                    timeZone: "UTC",
-                  })}
-                </span>
-                <span class="tl-month">
-                  {item.date.toLocaleDateString("en-US", {
-                    month: "short",
-                    timeZone: "UTC",
-                  })}
-                </span>
+                {(item.precision ?? "day") === "day" && (
+                  <span class="tl-day">
+                    {item.date.toLocaleDateString("en-US", {
+                      day: "2-digit",
+                      timeZone: "UTC",
+                    })}
+                  </span>
+                )}
+                {item.precision !== "year" && (
+                  <span class="tl-month">
+                    {item.date.toLocaleDateString("en-US", {
+                      month: "short",
+                      timeZone: "UTC",
+                    })}
+                  </span>
+                )}
                 {item.href ? (
                   <a href={item.href}>{item.title}</a>
                 ) : (
                   <span class="tl-title">{item.title}</span>
+                )}
+                {item.description && (
+                  <p class="tl-description">{item.description.trim()}</p>
+                )}
+                {item.images && item.images.length > 0 && (
+                  <div
+                    class:list={["tl-images", { many: item.images.length > 1 }]}
+                  >
+                    <div class="tl-columns">
+                      {packPhotos(item.images).map((column, _, columns) => (
+                        <div class="tl-column">
+                          {column.map(async ({ src, alt, order }) => {
+                            const large = await largeImage(src);
+                            const count = columns.flat().length;
+                            return (
+                              <a
+                                class="tl-image"
+                                href={large.src}
+                                aria-haspopup="dialog"
+                                data-astro-reload
+                                data-title={item.title}
+                                data-date={longDate(item)}
+                                data-width={large.attributes.width}
+                                data-height={large.attributes.height}
+                                data-order={order}
+                                style={
+                                  `--photo-w: ${photoWidth(src, count)}px; order: ${order}; ` +
+                                  `--tilt: calc(var(--lean) * ${TILTS[order % TILTS.length]})`
+                                }
+                              >
+                                <Image
+                                  src={src}
+                                  alt={alt}
+                                  width={Math.min(src.width, 720)}
+                                />
+                                {/* Screen readers already get this from alt. */}
+                                <span class="tl-label" aria-hidden="true">
+                                  {alt}
+                                </span>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </li>
             ))}
@@ -88,26 +191,183 @@ for (const entry of sorted) {
   )
 }
 
+{
+  entries.some((entry) => entry.images?.length) && (
+    <dialog class="tl-lightbox" aria-label="Photo viewer">
+      <button type="button" class="tl-lb-btn tl-lb-close" aria-label="Close" aria-keyshortcuts="Escape">
+        <kbd>Esc</kbd>
+        <Icon name="tabler:x" />
+      </button>
+      <button type="button" class="tl-lb-btn tl-lb-prev" aria-label="Previous photo">
+        <Icon name="tabler:chevron-left" />
+      </button>
+      {/* Focusable, so the keys still work after a click on the photo. */}
+      <figure tabindex="-1">
+        <img alt="" />
+        <figcaption>
+          <span class="tl-lb-title" />
+          <span class="tl-lb-date" />
+        </figcaption>
+      </figure>
+      <button type="button" class="tl-lb-btn tl-lb-next" aria-label="Next photo">
+        <Icon name="tabler:chevron-right" />
+      </button>
+    </dialog>
+  )
+}
+
+<script>
+  // Drop each photo in once, the first time it scrolls into view.
+  function dropInPhotos() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        // Photos that come into view together drop in one after another.
+        const arriving = entries.filter((entry) => entry.isIntersecting);
+        for (const [i, { target }] of arriving.entries()) {
+          observer.unobserve(target);
+          (target as HTMLElement).style.animationDelay = `${i * 120}ms`;
+          const show = () => target.classList.replace("tl-waiting", "tl-drop");
+          // Wait for the picture, so an empty frame doesn't drop in. If it
+          // fails to load, show the frame and its alt text anyway.
+          const img = target.querySelector("img");
+          if (img) img.decode().then(show, show);
+          else show();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    for (const photo of document.querySelectorAll(".tl .tl-image")) {
+      photo.classList.add("tl-waiting");
+      observer.observe(photo);
+    }
+  }
+
+  // Open photos in an overlay that steps through the whole timeline.
+  function setupOverlay() {
+    const dialog = document.querySelector<HTMLDialogElement>(".tl-lightbox");
+    if (!dialog) return;
+    // In the order they were written, not the order the columns put them in.
+    const photos = [...document.querySelectorAll(".tl .tl-images")].flatMap(
+      (group) =>
+        [...group.querySelectorAll<HTMLAnchorElement>("a.tl-image")].sort(
+          (a, b) => Number(a.dataset.order) - Number(b.dataset.order),
+        ),
+    );
+    const view = dialog.querySelector("img")!;
+    const title = dialog.querySelector(".tl-lb-title")!;
+    const date = dialog.querySelector(".tl-lb-date")!;
+    let index = 0;
+    dialog.toggleAttribute("data-single", photos.length < 2);
+
+    const show = (i: number) => {
+      index = (i + photos.length) % photos.length;
+      const photo = photos[index];
+      const thumb = photo.querySelector("img")!;
+      // Size the print now and show the small picture until the large one
+      // has loaded.
+      view.style.setProperty("--w", photo.dataset.width ?? "");
+      view.style.setProperty("--h", photo.dataset.height ?? "");
+      view.style.backgroundImage = `url("${thumb.currentSrc || thumb.src}")`;
+      view.removeAttribute("src"); // Don't keep the previous photo meanwhile.
+      view.src = photo.href;
+      view.alt = thumb.alt;
+      // The photo's label, then the event (unless the label repeats it).
+      const event = photo.dataset.title ?? "";
+      const label = thumb.alt || event;
+      title.textContent = label;
+      date.textContent = [label === event ? "" : event, photo.dataset.date]
+        .filter(Boolean)
+        .join(", ");
+    };
+
+    photos.forEach((photo, i) => {
+      photo.addEventListener("click", (e) => {
+        // Leave "open in a new tab" and the like to the browser.
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        show(i);
+        dialog.showModal();
+      });
+    });
+
+    // Go back to the photo that was showing, which may not be the one opened.
+    const close = () => {
+      dialog.close();
+      photos[index].focus();
+    };
+
+    dialog.querySelector(".tl-lb-close")!.addEventListener("click", close);
+    dialog
+      .querySelector(".tl-lb-prev")!
+      .addEventListener("click", () => show(index - 1));
+    dialog
+      .querySelector(".tl-lb-next")!
+      .addEventListener("click", () => show(index + 1));
+    // The dark surroundings, but not the photo or buttons.
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) close();
+    });
+    // The back gesture on a phone, or Esc where the browser handles it first.
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      close();
+    });
+    dialog.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+      if (e.key === "ArrowLeft") show(index - 1);
+      if (e.key === "ArrowRight") show(index + 1);
+    });
+
+    // Swipe with one finger; two are for zooming in.
+    let startX: number | null = null;
+    dialog.addEventListener(
+      "touchstart",
+      (e) => {
+        startX = e.touches.length === 1 ? e.touches[0].clientX : null;
+      },
+      { passive: true },
+    );
+    dialog.addEventListener("touchend", (e) => {
+      if (startX === null) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      startX = null;
+      if (Math.abs(dx) > 50) show(index + (dx < 0 ? 1 : -1));
+    });
+  }
+
+  // Fires on the first load and after each ClientRouter navigation.
+  document.addEventListener("astro:page-load", () => {
+    dropInPhotos();
+    setupOverlay();
+  });
+</script>
+
 <style>
-  /* Coordinate system (px from .timeline's left edge):
+  /* Coordinate system (px from .tl's left edge):
        line:       left 77, width 4   -> center 79
        year dot:   left 73, size 12   -> center 79
        item dot:   left 75, size  8   -> center 79 */
 
-  .timeline {
+  .tl {
     --tl-color: var(--line);
     --tl-node: var(--dim);
     --tl-year-dot-bg: var(--bg);
-    --tl-zebra: var(--line-soft);
     --tl-row-h: 2.5rem;
+    /* Titles and photo labels. Caveat draws small for its size, so it's set
+       larger than the site's other fonts. Only the regular weight is loaded. */
+    --tl-hand: "Caveat", cursive;
   }
 
-  .timeline .tl-year-block {
+  .tl .tl-year-block {
     position: relative;
   }
 
   /* ---------- Year heading ---------- */
-  .timeline .tl-year {
+  .tl .tl-year {
     display: block;
     position: relative;
     height: 3rem;
@@ -115,13 +375,16 @@ for (const entry of sorted) {
     font-family: var(--mono);
     font-size: calc(20px * var(--fsm));
     font-weight: 600;
-    padding-left: 6.5rem;
+    /* Left column, right-aligned with the month labels below. */
+    width: 63px;
+    text-align: right;
+    white-space: nowrap;
     color: var(--ink);
   }
   /* Line segment for the year row only. The previous year's last item
      extends its own segment to its row's bottom edge, which is exactly
      this segment's top edge - they butt together with no overlap. */
-  .timeline .tl-year::before {
+  .tl .tl-year::before {
     content: "";
     position: absolute;
     width: 4px;
@@ -130,10 +393,10 @@ for (const entry of sorted) {
     top: 0;
     bottom: 0;
   }
-  .timeline .tl-year-block.first .tl-year::before {
+  .tl .tl-year-block.first .tl-year::before {
     top: 1.5rem;
   }
-  .timeline .tl-year::after {
+  .tl .tl-year::after {
     content: "";
     position: absolute;
     border-radius: 50%;
@@ -149,94 +412,214 @@ for (const entry of sorted) {
   }
 
   /* ---------- Item list ---------- */
-  .timeline ul {
+  .tl ul {
     list-style: none;
     padding-left: 0;
     margin: 0;
   }
 
-  .timeline ul li {
+  .tl ul li {
     position: relative;
-    padding-left: 6.5rem;
-    height: var(--tl-row-h);
-    line-height: var(--tl-row-h);
-    font-size: calc(15px * var(--fsm));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* One line of text fills --tl-row-h; longer titles wrap and grow the row. */
+    padding: calc((var(--tl-row-h) - 1.5em) / 2) 0.75rem
+      calc((var(--tl-row-h) - 1.5em) / 2) 6.5rem;
+    line-height: 1.5;
+    font-size: calc(22px * var(--fsm));
+    overflow-wrap: anywhere;
   }
 
-  .timeline ul li:nth-child(odd) {
-    background-image: linear-gradient(
-      to right,
-      transparent 0%,
-      var(--tl-zebra) 8%,
-      var(--tl-zebra) 92%,
-      transparent 100%
-    );
-  }
-
-  .timeline ul li::before {
+  .tl ul li::before {
     content: "";
     position: absolute;
     width: 4px;
     background-color: var(--tl-color);
     top: 0;
     left: 77px;
-    height: calc(var(--tl-row-h) + 1px);
+    height: 100%;
   }
-  /* Last item of every year: end the line at the row's bottom edge so it
-     doesn't overlap the next year's own line segment (which would double
-     the semi-transparent fill and look darker). */
-  .timeline ul li:last-child::before {
-    height: var(--tl-row-h);
-  }
-  /* Last item of the last year: trim further so the line ends at the dot. */
-  .timeline section:last-child ul li:last-child::before {
+  /* Last item of the last year: end the line at the dot. */
+  .tl section:last-child ul li:last-child::before {
     height: calc(var(--tl-row-h) / 2);
   }
 
   /* Day + month labels: absolutely placed in the reserved left padding. */
-  .timeline .tl-day,
-  .timeline .tl-month {
+  .tl .tl-day,
+  .tl .tl-month {
     position: absolute;
     top: 0;
     line-height: var(--tl-row-h);
     font-family: var(--mono);
+    font-size: calc(15px * var(--fsm));
   }
-  .timeline .tl-day {
+  .tl .tl-day {
     left: 0.75rem;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
-  .timeline .tl-month {
-    left: 2.5rem;
-    font-size: 85%;
+  .tl .tl-month {
+    /* Ends 63px in, like the year labels. */
+    right: calc(100% - 63px);
+    font-size: calc(12.75px * var(--fsm));
     color: var(--mut);
     text-transform: uppercase;
   }
 
   /* Title/link flows at the padding edge (6.5rem = 104px), giving ~21px
      between the item dot (ends at x=83) and the text. */
-  .timeline a,
-  .timeline .tl-title {
+  .tl a,
+  .tl .tl-title {
     color: var(--accent-text);
     text-decoration: none;
   }
-  .timeline a:hover {
+  .tl a:hover {
     text-decoration: underline;
   }
-  .timeline .tl-title {
+  .tl .tl-title {
     color: var(--ink);
   }
+  .tl li > a,
+  .tl .tl-title {
+    font-family: var(--tl-hand);
+  }
+  .tl .tl-description {
+    margin: 0 0 0.5rem;
+    font-size: calc(15px * var(--fsm));
+    line-height: 1.6;
+    color: var(--mut);
+    white-space: pre-line;
+  }
+  /* Photos look like Polaroids: a paper frame with a deep bottom edge, tilted
+     a little. The paper stays off-white in both themes. Images are served at
+     up to 720px wide, so they stay sharp on high-density screens. */
+  .tl .tl-images {
+    --lean: -1.5deg;
+    container-type: inline-size;
+    margin: 1rem 0 1.25rem;
+  }
+  .tl .tl-columns {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .tl .tl-column {
+    display: contents;
+  }
+  @container (min-width: 340px) {
+    .tl .tl-columns {
+      flex-direction: row;
+      align-items: flex-start;
+    }
+    .tl .tl-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+      /* One large photo, or two columns of small ones. */
+      flex: 0 1 340px;
+    }
+    .tl .many .tl-column {
+      flex-basis: 220px;
+    }
+  }
+  .tl .tl-image {
+    display: block;
+    cursor: zoom-in;
+    box-sizing: border-box;
+    --pad: 12px;
+    width: min(100%, var(--photo-w) + 2 * var(--pad));
+    padding: var(--pad) var(--pad) 0;
+    background: #fbfaf5;
+    border-radius: 3px;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.25),
+      0 8px 20px rgb(0 0 0 / 0.22);
+    transform: rotate(var(--tilt));
+    transition: transform 0.2s ease;
+  }
+  /* Written on the paper; a long label makes the bottom edge deeper. */
+  .tl .tl-label {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 6px 2px 9px;
+    font-family: var(--tl-hand);
+    font-size: calc(24px * var(--fsm));
+    line-height: 1.05;
+    text-align: center;
+    color: #2b2a27;
+  }
+  /* Several photos are smaller prints. */
+  .tl .many .tl-image {
+    --pad: 9px;
+  }
+  .tl .many .tl-label {
+    min-height: 36px;
+    padding: 5px 0 7px;
+    font-size: calc(20px * var(--fsm));
+  }
+  /* Vary the tilt by entry. */
+  .tl li:nth-child(even) .tl-images {
+    --lean: 1.75deg;
+  }
+  .tl .tl-year-block:nth-child(even) li:nth-child(odd) .tl-images {
+    --lean: 1.25deg;
+  }
+  .tl .tl-year-block:nth-child(even) li:nth-child(even) .tl-images {
+    --lean: -2deg;
+  }
+  .tl .tl-image:hover,
+  .tl .tl-image:focus-visible {
+    transform: none;
+  }
+  .tl .tl-image:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  /* Photos drop in the first time they scroll into view. The script below adds
+     these classes, so without JS the photos are simply there. The keyframes use
+     the separate translate/scale/rotate properties, which add to the tilt in
+     `transform` instead of replacing it. */
+  @media screen {
+    .tl .tl-image:global(.tl-waiting) {
+      opacity: 0;
+    }
+  }
+  .tl .tl-image:global(.tl-drop) {
+    animation: tl-drop 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  }
+  @keyframes tl-drop {
+    from {
+      opacity: 0;
+      translate: 0 28px;
+      scale: 0.94;
+      rotate: 4deg;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tl .tl-image {
+      transition: none;
+    }
+  }
+  .tl .tl-image :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    border: 0;
+    border-radius: 1px;
+    /* Faint inner edge, where the print meets the paper. */
+    outline: 1px solid rgb(0 0 0 / 0.12);
+    outline-offset: -1px;
+  }
   /* Filled circle on the timeline at the item row. */
-  .timeline ul li::after {
+  .tl ul li::after {
     content: "";
     position: absolute;
     border-radius: 50%;
     width: 8px;
     height: 8px;
-    top: 50%;
+    top: calc(var(--tl-row-h) / 2);
     transform: translateY(-50%);
     left: 75px;
     background-color: var(--tl-node);
@@ -244,8 +627,155 @@ for (const entry of sorted) {
   }
 
   @media (max-width: 575.98px) {
-    .timeline {
+    .tl {
       letter-spacing: 0;
+    }
+  }
+
+  /* ---------- Overlay: the same print, larger ---------- */
+  .tl-lightbox {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+  .tl-lightbox::backdrop {
+    background: rgb(0 0 0 / 0.88);
+  }
+  .tl-lightbox[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tl-lightbox figure {
+    --pad: clamp(10px, 2vw, 18px);
+    box-sizing: border-box;
+    margin: 0;
+    padding: var(--pad) var(--pad) 0;
+    background: #fbfaf5;
+    border-radius: 4px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  }
+  .tl-lightbox figure:focus {
+    outline: none;
+  }
+  .tl-lightbox img {
+    /* As large as fits with the frame and caption, but never enlarged. */
+    display: block;
+    width: min(
+      var(--w) * 1px,
+      100vw - 24px - 2 * var(--pad),
+      (100dvh - 150px) * var(--w) / var(--h)
+    );
+    height: auto;
+    aspect-ratio: var(--w) / var(--h);
+    margin: 0;
+    border: 0;
+    border-radius: 1px;
+    background-size: cover;
+  }
+  .tl-lightbox figcaption {
+    /* Wrap to the photo's width instead of widening the frame. */
+    width: 0;
+    min-width: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0 14px;
+    padding: 12px 4px 16px;
+    font-family: "Caveat", cursive;
+    font-size: 28px;
+    line-height: 1.15;
+    text-align: center;
+    color: #2b2a27;
+  }
+  .tl-lb-date {
+    font-size: 22px;
+    color: #66635b;
+  }
+  .tl-lb-btn {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    /* Dark enough to see over a photo on narrow screens. */
+    background: rgb(50 50 50 / 0.75);
+    color: #fff;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .tl-lb-btn:hover,
+  .tl-lb-btn:focus-visible {
+    background: rgb(95 95 95 / 0.9);
+  }
+  .tl-lb-btn :global(svg) {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+  .tl-lb-close {
+    top: 16px;
+    right: 16px;
+  }
+  .tl-lb-close kbd {
+    display: none;
+  }
+  /* Show the key where there's likely a keyboard to press it on. */
+  @media (hover: hover) and (pointer: fine) {
+    .tl-lb-close {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: auto;
+      padding: 0 12px 0 14px;
+    }
+    .tl-lb-close kbd {
+      display: block;
+      padding: 3px 7px;
+      border: 1px solid rgb(255 255 255 / 0.4);
+      border-radius: 5px;
+      background: none;
+      box-shadow: none;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.2;
+      color: inherit;
+    }
+  }
+  .tl-lb-prev,
+  .tl-lb-next {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .tl-lb-prev {
+    left: 16px;
+  }
+  .tl-lb-next {
+    right: 16px;
+  }
+  .tl-lightbox[data-single] .tl-lb-prev,
+  .tl-lightbox[data-single] .tl-lb-next {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .tl-lightbox[open] figure {
+      animation: tl-open 0.22s ease-out;
+    }
+  }
+  @keyframes tl-open {
+    from {
+      opacity: 0;
+      scale: 0.95;
     }
   }
 </style>

@@ -1,9 +1,20 @@
 media:
-  input: public/assets
-  output: /assets
-  # Slugify uploaded filenames (e.g. "IMG 1234.JPG" -> "img-1234.jpg") so
-  # they're safe to paste into Markdown.
-  rename: safe
+  # The first library is the default for image fields.
+  - name: assets
+    label: Assets
+    input: public/assets
+    output: /assets
+    # Slugify uploaded filenames (e.g. "IMG 1234.JPG" -> "img-1234.jpg") so
+    # they're safe to paste into Markdown.
+    rename: safe
+  # Images that Astro resizes at build time. The output path is relative to
+  # src/content/, where timeline.yaml lives.
+  - name: optimized
+    label: Optimized images
+    input: src/assets
+    output: ../assets
+    categories: [image]
+    rename: safe
 
 content:
   - name: notes
@@ -110,3 +121,60 @@ content:
         label: Languages
         type: string
         list: true
+
+  - name: timeline
+    label: Timeline
+    type: file
+    path: src/content/timeline.yaml
+    format: yaml
+    list: true
+    # Saving drops any field not listed here, so keep this in step with the
+    # `timeline` schema in src/content.config.ts.
+    fields:
+      - name: id
+        label: ID (unique, e.g. moved-to-portland)
+        type: string
+        required: true
+      - name: date
+        label: Date
+        description: If you only know the month or year, pick its first day and set Precision.
+        type: date
+        required: true
+      - name: precision
+        label: Precision (how much of the date to show)
+        type: select
+        default: day
+        options:
+          values: [day, month, year]
+      - name: title
+        label: Title
+        type: string
+        required: true
+      - name: href
+        label: Link
+        type: string
+      - name: description
+        label: Description
+        type: text
+      - name: images
+        label: Photos
+        type: object
+        list:
+          collapsible:
+            summary: "{index}. {alt}"
+        fields:
+          - name: src
+            label: Photo
+            type: image
+            required: true
+            options:
+              media: optimized
+              path: src/assets/timeline
+          - name: alt
+            label: Label (written on the photo, and read by screen readers)
+            type: string
+            required: true
+      - name: draft
+        label: Draft
+        description: Shown in local development only. The photo files are still published.
+        type: boolean

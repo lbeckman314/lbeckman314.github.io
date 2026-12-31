@@ -2,7 +2,14 @@
 import Layout from "@layouts/Layout.astro";
 import Resume from "@components/Resume.astro";
 import { SITE } from "@consts";
+import { getCollection } from "astro:content";
 import { Icon } from "astro-icon/components";
+import Timeline from "@components/Timeline.astro";
+
+// Drafts show up in `npm run dev` only.
+const timeline = (await getCollection("timeline"))
+  .filter((entry) => import.meta.env.DEV || !entry.data.draft)
+  .map((entry) => entry.data);
 ---
 
 <Layout title="About me" description="Find out more about me" route="about">
@@ -34,10 +41,15 @@ import { Icon } from "astro-icon/components";
         <span><span class="lbl">Email</span><br /><span class="handle email email-text">{SITE.EMAIL}</span></span>
       </a>
     </div>
-
     <hr />
-
     <Resume />
+
+    {timeline.length > 0 && (
+      <>
+        <hr />
+        <Timeline entries={timeline} />
+      </>
+    )}
   </div>
 </Layout>
 
